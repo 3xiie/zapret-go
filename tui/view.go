@@ -285,7 +285,7 @@ func (m *model) View() tea.View {
 	if m.stage == running {
 		state = aqua.Render(tr("● testing"))
 	}
-	title := "  " + aqua.Render("ZAPRET") + muted.Render(" / Linux")
+	title := "  " + aqua.Render("zapret-go")
 	if side == 0 {
 		title += fmt.Sprintf("  %d/7", m.page+1)
 	}

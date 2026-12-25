@@ -56,13 +56,13 @@ flowchart LR
 
 ## 📦 Requirements
 
-**Windows 10/11 x64:** Git for Windows, [Go 1.26+](https://go.dev/dl/) for amd64, PowerShell 5.1+, `curl.exe` and `ping.exe`. Use Windows Terminal for the TUI. Authenticate Git to access the private repository. No WSL, Python or Bash is required.
+**Windows 10/11 x64:** Git for Windows, [Go 1.26+](https://go.dev/dl/) for amd64, PowerShell 5.1+, `curl.exe` and `ping.exe`. Use Windows Terminal for the TUI. No WSL, Python or Bash is required.
 
 **Linux:**
 
 - Linux with NFQUEUE support, nftables or iptables, Bash, Python 3, `flock`, `sudo`, curl and iputils `ping`.
 - Git, Go **1.26+**, Make, a C compiler and `pkg-config`. Development libraries: LuaJIT, zlib, libmnl, libnfnetlink and libnetfilter_queue.
-- Network access to GitHub and Go modules. This repository is private: accept your invitation and authenticate Git for GitHub first.
+- Network access to GitHub and Go modules.
 
 **Debian / Ubuntu** — install [Go](https://go.dev/doc/install) separately if your distribution ships an older version:
 

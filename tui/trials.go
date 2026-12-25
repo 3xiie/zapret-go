@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -52,30 +51,6 @@ type controller interface {
 }
 type localDaemon struct{}
 
-func (localDaemon) running() bool {
-	data, err := os.ReadFile(".state/nfqws2.pid")
-	if err != nil {
-		return false
-	}
-	var pid int
-	if _, err = fmt.Sscan(string(data), &pid); err != nil || pid <= 0 {
-		return false
-	}
-	name, _ := os.ReadFile(fmt.Sprintf("/proc/%d/comm", pid))
-	return strings.TrimSpace(string(name)) == "nfqws2"
-}
-func (localDaemon) run(args ...string) error {
-	argv := append([]string{"./scripts/daemon.sh"}, args...)
-	if os.Geteuid() != 0 {
-		argv = append([]string{"sudo", "-n"}, argv...)
-	}
-	out, err := exec.Command(argv[0], argv[1:]...).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("%s: %w — %s", args[0], err, strings.TrimSpace(string(out)))
-	}
-	return nil
-}
-
 type trial struct {
 	baseline bool
 	profiles []string
@@ -85,17 +60,6 @@ type trial struct {
 	measure  func(context.Context, endpoint, []byte) observation
 }
 
-func lockProject() (*os.File, error) {
-	f, err := os.Open(".")
-	if err != nil {
-		return nil, err
-	}
-	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		f.Close()
-		return nil, errors.New("выполняется другая операция")
-	}
-	return f, nil
-}
 func interrupted() bool {
 	for _, name := range []string{".state/pre-test.env", ".state/pre-test.stopped"} {
 		if _, err := os.Stat(name); err == nil {
@@ -137,14 +101,11 @@ func (t trial) run(ctx context.Context) error {
 		return err
 	}
 	defer lock.Close()
-	if exec.CommandContext(ctx, "systemctl", "is-active", "--quiet", "zapret-linux.service").Run() == nil {
-		return errors.New("сначала остановите zapret-linux.service")
+	if err := preflight(ctx, t.daemon); err != nil {
+		return err
 	}
 	if interrupted() {
 		return errors.New("прерванный тест: Обзор → Восстановить состояние")
-	}
-	if _, err = os.Stat(".state/applied.fwtype"); err == nil && !t.daemon.running() {
-		return errors.New("остались правила без процесса: sudo ./zapret.sh stop")
 	}
 	base, err := os.ReadFile("config.env")
 	if os.IsNotExist(err) {

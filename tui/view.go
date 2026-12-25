@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -58,27 +57,6 @@ func clean(text string) string {
 	}, ansi.Strip(text))
 }
 func value(r setting) string { return r.values[r.index] }
-func processInfo() string {
-	data, err := os.ReadFile(".state/nfqws2.pid")
-	if err != nil {
-		return ""
-	}
-	var pid int
-	if _, err = fmt.Sscan(string(data), &pid); err != nil || pid < 1 {
-		return ""
-	}
-	info := fmt.Sprintf("PID %d", pid)
-	if stat, err := os.Stat(fmt.Sprintf("/proc/%d", pid)); err == nil {
-		info += " · " + time.Since(stat.ModTime()).Round(time.Second).String()
-	}
-	if mem, err := os.ReadFile(fmt.Sprintf("/proc/%d/statm", pid)); err == nil {
-		var total, rss int64
-		if _, err = fmt.Sscan(string(mem), &total, &rss); err == nil {
-			info += fmt.Sprintf(" · %.1f МиБ", float64(rss)*float64(os.Getpagesize())/(1<<20))
-		}
-	}
-	return info
-}
 func mode(dpi bool) string {
 	if dpi {
 		return "DPI · TCP 16–20 КБ"
@@ -112,11 +90,7 @@ func (m *model) screen() screen {
 		}
 		s.intro = []string{state, "", muted.Render("Профиль     ") + white.Render(value(m.rows[0])), muted.Render("Фильтры     ") + value(m.rows[1]) + " · IPSet " + value(m.rows[2]), muted.Render("YouTube WS  ") + value(m.rows[3]), ""}
 		if m.h >= 19 {
-			fw := "auto"
-			if data, err := os.ReadFile(".state/applied.fwtype"); err == nil {
-				fw = clean(strings.TrimSpace(string(data)))
-			}
-			s.intro[1] = muted.Render("Движок      ") + "nfqws2 · " + fw
+			s.intro[1] = muted.Render("Движок      ") + engineLabel()
 		}
 		if m.h < 17 {
 			s.intro = []string{state, "Профиль: " + value(m.rows[0])}
@@ -139,7 +113,7 @@ func (m *model) screen() screen {
 		s.items = append(s.items, "Сохранить настройки")
 		s.help = "←→ изменить   s сохранить"
 	case diagnostics:
-		s.items = []string{"Проверить профиль без запуска", "Диагностика системы", "Обновить список IPSet", "Скачать hosts для просмотра"}
+		s.items = []string{checkLabel, "Диагностика системы", "Обновить список IPSet", "Скачать hosts для просмотра"}
 	case history:
 		for _, p := range m.reports {
 			s.items = append(s.items, filepath.Base(p))
@@ -170,7 +144,7 @@ func (m *model) screen() screen {
 			}
 		case confirm:
 			s.title = "Подтвердите проверку"
-			s.intro = []string{white.Render(mode(m.dpi)), fmt.Sprintf("Стратегий: %d · понадобится sudo", len(m.picks())), amber.Render("Временно изменятся сетевые правила.")}
+			s.intro = []string{white.Render(mode(m.dpi)), fmt.Sprintf("Стратегий: %d · %s", len(m.picks()), privilegeHint), amber.Render("Временно изменятся сетевые правила.")}
 			if m.dpi {
 				s.intro = append(s.intro, "IPSet: any · POST 64 КиБ на протокол")
 			}
@@ -285,7 +259,7 @@ func (m *model) View() tea.View {
 	if m.stage == running {
 		state = aqua.Render("● проверка")
 	}
-	title := "  " + aqua.Render("ZAPRET") + muted.Render(" / Linux")
+	title := "  " + aqua.Render("ZAPRET") + muted.Render(" / "+platformName)
 	if side == 0 {
 		title += fmt.Sprintf("  %d/7", m.page+1)
 	}

@@ -1,0 +1,6 @@
+*.bin binary
+*.cmd text eol=crlf
+*.sh text eol=lf
+*.conf text eol=lf
+*.env text eol=lf
+*.lua text eol=lf

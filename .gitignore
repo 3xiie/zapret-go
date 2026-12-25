@@ -2,6 +2,7 @@
 /test results/
 /config.env
 /.config-*
+/.install-*/
 /lists/*-user.txt
 /lists/ipset-all.txt
 /lists/*.backup

@@ -44,7 +44,7 @@ func settings() ([]setting, error) {
 		return nil, err
 	}
 	for _, line := range strings.Split(string(data), "\n") {
-		k, v, _ := strings.Cut(line, "=")
+		k, v, _ := strings.Cut(strings.TrimSuffix(line, "\r"), "=")
 		for i, r := range rows {
 			if k == r.key {
 				n := slices.Index(r.values, strings.Trim(v, `"`))
@@ -71,7 +71,11 @@ func save(rows []setting) error {
 	if err != nil {
 		return err
 	}
-	lines := strings.Split(string(data), "\n")
+	newline := "\n"
+	if strings.Contains(string(data), "\r\n") {
+		newline = "\r\n"
+	}
+	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
 	for _, r := range rows {
 		found := false
 		for i, s := range lines {
@@ -89,7 +93,7 @@ func save(rows []setting) error {
 		return err
 	}
 	defer os.Remove(f.Name())
-	_, err = f.WriteString(strings.Join(lines, "\n"))
+	_, err = f.WriteString(strings.Join(lines, newline))
 	closeErr := f.Close()
 	if err != nil {
 		return err

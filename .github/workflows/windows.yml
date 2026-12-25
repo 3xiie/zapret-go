@@ -1,0 +1,29 @@
+name: Windows x64
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: tui/go.mod
+          cache-dependency-path: tui/go.sum
+      - name: Test Go packages
+        working-directory: tui
+        run: go test ./...
+      - name: Install and validate all profiles offline
+        shell: powershell
+        run: |
+          Set-Content lists\list-general-user.txt 'example.org' -Encoding Ascii
+          .\install.ps1
+          if ((Get-Content lists\list-general-user.txt) -ne 'example.org') { throw 'User list changed' }
+      - name: Check launcher from outside the project root
+        shell: cmd
+        working-directory: tui
+        run: ..\zapret.cmd check

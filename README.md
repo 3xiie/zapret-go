@@ -2,11 +2,12 @@
 
 # 🧭 zapret-go
 
-**Manage 24 Flowseal profiles on Linux, compare them with your usual connection, and review results in a Go terminal interface.**
+**Manage 24 Flowseal profiles on Linux and Windows x64, compare connections and review results in a Go terminal interface.**
 
 ![Go 1.26+](https://img.shields.io/badge/Go-1.26%2B-007D9C?style=for-the-badge&logo=go&logoColor=white)
 ![Bubble Tea v2](https://img.shields.io/badge/Bubble_Tea-v2-8441AF?style=for-the-badge)
 ![Linux](https://img.shields.io/badge/Linux-20232A?style=for-the-badge&logo=linux&logoColor=FCC624)
+![Windows x64 preview](https://img.shields.io/badge/Windows_x64-preview-0078D4?style=for-the-badge)
 ![Netfilter](https://img.shields.io/badge/Netfilter-NFQUEUE-147D73?style=for-the-badge)
 
 [Features](#-features) · [Installation](#-installation) · [Usage](#-usage) · [Testing](#-testing) · [Recovery](#-recovery)
@@ -31,16 +32,16 @@
 | Comparison tests | Measure HTTP/1.1, TLS 1.2, TLS 1.3 and ping, or run the TCP transfer test. Compare results against a baseline with this instance stopped. |
 | List editor | Search, add, edit and remove personal domains and IP exclusions with format and duplicate checks. |
 | History | Open text reports, including reports from the earlier Python runner. |
-| Recovery | Restore the previous service state after an interrupted test. A directory lock prevents conflicting operations in the same checkout. |
+| Recovery | Restore the previous service state after an interrupted test. A project lock prevents conflicting operations in the same checkout. |
 
 > [!IMPORTANT]
-> **Linux is the only supported platform today.** The interface is in Russian. Native Windows support is planned. This checkout requires Linux Netfilter, Bash and `/proc`; it does not ship a Windows backend. See [Flowseal's original Windows project](https://github.com/Flowseal/zapret-discord-youtube) for Windows.
+> **Windows 10/11 x64 is a preview.** The Russian interface, settings, lists and reports are shared. Windows uses a separate `winws2.exe` process and WinDivert. Live driver operation and recovery still need validation on Windows hardware.
 
 ## 🔄 How it works
 
 1. The Go interface reads the configuration and lists the profiles adapted from [Flowseal](https://github.com/Flowseal/zapret-discord-youtube/tree/88eb5d4a216c6d68ca3acd23a331038b52d3b889).
-2. The controller expands the selected profile and checks its arguments with [nfqws2](https://github.com/bol-van/zapret2/tree/83e0350d7552bffa07f9feb0c06ced6222868a95).
-3. On start, the controller installs rules for **locally generated outbound traffic**. The engine reads packets from NFQUEUE. Stopping the instance removes its rules.
+2. On Linux, the Bash controller validates arguments with [nfqws2](https://github.com/bol-van/zapret2/tree/83e0350d7552bffa07f9feb0c06ced6222868a95) and manages outbound NFQUEUE rules.
+3. On Windows, Go expands profiles and starts `winws2.exe` directly. The offline check runs without activating WinDivert.
 
 ```mermaid
 flowchart LR
@@ -49,10 +50,15 @@ flowchart LR
     Controller --> FW[nftables or iptables]
     Controller --> Engine[nfqws2]
     FW --> Q[NFQUEUE] --> Engine
+    UI --> Win[Windows controller] --> WinWS[winws2 and WinDivert]
     UI --> Tests[Go test runner] --> Reports[Local reports]
 ```
 
 ## 📦 Requirements
+
+**Windows 10/11 x64:** Git for Windows, [Go 1.26+](https://go.dev/dl/) for amd64, PowerShell 5.1+, `curl.exe` and `ping.exe`. Use Windows Terminal for the TUI. Authenticate Git to access the private repository. No WSL, Python or Bash is required.
+
+**Linux:**
 
 - Linux with NFQUEUE support, nftables or iptables, Bash, Python 3, `flock`, `sudo`, curl and iputils `ping`.
 - Git, Go **1.26+**, Make, a C compiler and `pkg-config`. Development libraries: LuaJIT, zlib, libmnl, libnfnetlink and libnetfilter_queue.
@@ -72,6 +78,29 @@ sudo pacman -S --needed base-devel git go luajit zlib libmnl libnfnetlink libnet
 ```
 
 ## 🚀 Installation
+
+### Windows x64 preview
+
+In a regular PowerShell terminal, clone the preview branch and run the installer:
+
+```powershell
+git clone --branch feature/windows-x64 https://github.com/3xiie/zapret-go.git
+cd zapret-go
+.\install.ps1
+.\zapret.cmd
+```
+
+The installer verifies SHA-256 hashes for `winws2.exe`, `cygwin1.dll`, `WinDivert.dll` and `WinDivert64.sys` downloaded from the pinned Flowseal revision. It builds `bin/zapret-tui.exe`, initializes missing lists and validates profiles. To update, stop the engine, close the interface, run `git pull --ff-only` and rerun `.\install.ps1`.
+
+```powershell
+.\zapret.cmd check       # offline profile validation
+.\zapret.cmd diag        # runtime files, tools and privileges
+.\zapret.cmd status
+```
+
+For live operations, open an **Administrator** terminal in the same trusted checkout. Run `.\zapret.cmd` for the TUI or use `start`, `stop`, `restart`, `test` and `recover` as arguments. Stop other Flowseal instances first. Windows starts a process without registering an auto-start service. If Windows blocks the driver, review the system logs and stop the installation; keep Windows security protections enabled.
+
+### Linux
 
 Run as your regular user in a directory you control:
 
@@ -152,7 +181,7 @@ Choose a mode, use `Space` to toggle profiles, `a` to select or clear all, or `/
 | `NFQWS2_BIN` | empty | Optional path to an existing engine |
 | `DEBUG_LOG` | `0` | Set to `1` for engine debugging |
 
-When conntrack accounting is disabled, all matching packets may enter the queue, increasing CPU usage. The controller leaves the kernel setting unchanged.
+`FWTYPE`, `QNUM` and `NFQWS2_BIN` are Linux-specific. On Linux, when conntrack accounting is disabled, all matching packets may enter the queue, increasing CPU usage. The controller leaves the kernel setting unchanged.
 
 ## 💾 Data
 
@@ -167,7 +196,7 @@ These files and `config.env` are excluded from Git. `./zapret.sh hosts` saves a 
 
 ## 🛟 Recovery
 
-If a test was interrupted, choose **Обзор → Восстановить состояние** or run:
+If a test was interrupted, choose **Обзор → Восстановить состояние**. On Windows run `.\zapret.cmd recover` as Administrator. On Linux run:
 
 ```bash
 sudo ./zapret.sh recover
@@ -190,6 +219,8 @@ The tests use a local HTTPS server and a simulated controller. Checking profile 
 
 ```text
 zapret-go/
+├── install.ps1           # Windows x64 installer
+├── zapret.cmd            # Windows CLI and TUI entry point
 ├── install.sh            # build in the checkout
 ├── zapret.sh             # CLI and TUI entry point
 ├── config.default.env    # defaults

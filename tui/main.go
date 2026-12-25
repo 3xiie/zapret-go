@@ -1,11 +1,9 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"slices"
@@ -140,21 +138,7 @@ func (m *model) command(name string) tea.Cmd {
 	m.busy = true
 	m.caption = name
 	m.notice = "Выполнение · " + name
-	if name == "start" || name == "stop" || name == "restart" || name == "recover" {
-		args := []string{"./zapret.sh", name}
-		if os.Geteuid() != 0 {
-			args = append([]string{"sudo"}, args...)
-		}
-		c := exec.Command(args[0], args[1:]...)
-		var buf bytes.Buffer
-		c.Stdout = &buf
-		c.Stderr = &buf
-		return tea.ExecProcess(c, func(err error) tea.Msg { return output{buf.String(), err} })
-	}
-	return tea.Batch(m.spin.Tick, func() tea.Msg {
-		out, err := exec.Command("./zapret.sh", name).CombinedOutput()
-		return output{string(out), err}
-	})
+	return m.platformCommand(name)
 }
 func (m *model) open(title, text string) {
 	m.caption = title
@@ -286,11 +270,7 @@ func (m *model) activate(k string) tea.Cmd {
 				m.stage = setup
 				return nil
 			}
-			if os.Geteuid() == 0 {
-				return m.start()
-			}
-			m.busy = true
-			return tea.ExecProcess(exec.Command("sudo", "-v"), func(err error) tea.Msg { return authorized{err} })
+			return m.authorize()
 		case finished:
 			if m.path != "" {
 				m.report(m.path)
@@ -335,7 +315,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case authorized:
 		m.busy = false
 		if v.err != nil {
-			m.notice = "Нет подтверждения sudo"
+			m.notice = v.err.Error()
 			m.stage = setup
 		} else {
 			return m, m.start()
@@ -526,6 +506,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 func run() error {
+	if handled, err := platformCLI(); handled || err != nil {
+		return err
+	}
 	rows, err := settings()
 	if err != nil {
 		return err

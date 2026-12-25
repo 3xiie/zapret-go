@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -122,7 +123,10 @@ func probe(ctx context.Context, e endpoint, payload []byte) observation {
 	r := observation{line: e.name}
 	dpi := payload != nil
 	if e.address != "" {
-		args := []string{"-q", "--noproxy", "*", "--proto", "=https", "-sS", "-o", "/dev/null", "-w", "%{http_code} %{size_upload} %{size_download} %{time_total}"}
+		args := []string{"-q", "--noproxy", "*", "--proto", "=https", "-sS", "-o", os.DevNull, "-w", "%{http_code} %{size_upload} %{size_download} %{time_total}"}
+		if runtime.GOOS == "windows" && os.Getenv("CURL_CA_BUNDLE") != "" {
+			args = append(args, "--cacert", os.Getenv("CURL_CA_BUNDLE"))
+		}
 		if dpi {
 			args = append(args, "-m", "5", "--connect-timeout", "3", "--range", "0-65535", "--data-binary", "@-")
 		} else {
@@ -151,12 +155,17 @@ func probe(ctx context.Context, e endpoint, payload []byte) observation {
 	if e.ping != "" && ctx.Err() == nil {
 		c, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(c, "ping", "-n", "-c1", "-W1", "--", e.ping)
+		args := []string{"-n", "-c1", "-W1", "--", e.ping}
+		if runtime.GOOS == "windows" {
+			args = []string{"-n", "1", "-w", "1000", e.ping}
+		}
+		cmd := exec.CommandContext(c, "ping", args...)
 		cmd.Env = append(os.Environ(), "LC_ALL=C")
 		out, err := cmd.Output()
 		r.total[3]++
 		s := "FAIL"
-		if err == nil {
+		// Windows ping can exit successfully on an ICMP unreachable response.
+		if err == nil && (runtime.GOOS != "windows" || bytes.Contains(out, []byte("TTL="))) {
 			r.ok[3]++
 			s = "OK"
 			if m := pingTime.FindSubmatch(out); m != nil {

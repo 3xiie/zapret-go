@@ -32,7 +32,7 @@ clear_rules() {
         "$tool" -w -t mangle -F "$chain"
         "$tool" -w -t mangle -X "$chain"
       done ;;
-    *) die 'Unknown firewall' ;;
+    *) die "Unknown firewall" "Неизвестный сетевой экран" ;;
   esac
   rm -f "$APPLIED_FW"
 }
@@ -44,7 +44,7 @@ apply_rules() {
     limit='ct original packets 1-30'
     count=(-m connbytes --connbytes-dir original --connbytes-mode packets --connbytes 1:30)
   else
-    warn 'conntrack accounting off: queueing all matching packets'
+    warn "conntrack accounting off: queueing all matching packets" "Учёт conntrack отключён: в очередь попадут все подходящие пакеты"
   fi
   if [[ -s $APPLIED_FW ]]; then clear_rules; fw=$(detect_fwtype); fi
   case $fw in
@@ -66,7 +66,7 @@ EOF
     iptables)
       for tool in iptables ip6tables; do
         command -v "$tool" >/dev/null || continue
-        if "$tool" -w -t mangle -S "$chain" >/dev/null 2>&1; then die "$chain exists"; fi
+        if "$tool" -w -t mangle -S "$chain" >/dev/null 2>&1; then die "$chain exists" "Цепочка $chain уже существует"; fi
       done
       trap 'clear_rules' ERR
       for tool in iptables ip6tables; do
@@ -79,7 +79,7 @@ EOF
         "$tool" -w -t mangle -A OUTPUT -j "$chain"
       done
       trap - ERR ;;
-    *) die 'Unknown firewall' ;;
+    *) die "Unknown firewall" "Неизвестный сетевой экран" ;;
   esac
   echo "$fw" > "$APPLIED_FW"
 }

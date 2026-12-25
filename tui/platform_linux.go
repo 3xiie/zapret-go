@@ -15,10 +15,10 @@ import (
 )
 
 const platformName = "Linux"
-const privilegeHint = "понадобится sudo"
-const checkLabel = "Проверить профиль без запуска"
+const privilegeHint = "sudo required"
+const checkLabel = "Check profile without starting"
 
-func platformCLI() (bool, error) { return false, nil }
+func platformCLI() (bool, error) { loadLanguage(); return false, nil }
 func (localDaemon) running() bool {
 	data, err := os.ReadFile(".state/nfqws2.pid")
 	if err != nil {
@@ -50,7 +50,7 @@ func lockProject() (*os.File, error) {
 	}
 	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		f.Close()
-		return nil, errors.New("выполняется другая операция")
+		return nil, errors.New(tr("Another operation is in progress"))
 	}
 	return f, nil
 }
@@ -70,7 +70,7 @@ func processInfo() string {
 	if mem, err := os.ReadFile(fmt.Sprintf("/proc/%d/statm", pid)); err == nil {
 		var total, rss int64
 		if _, err = fmt.Sscan(string(mem), &total, &rss); err == nil {
-			info += fmt.Sprintf(" · %.1f МиБ", float64(rss)*float64(os.Getpagesize())/(1<<20))
+			info += fmt.Sprintf(tr(" · %.1f MiB"), float64(rss)*float64(os.Getpagesize())/(1<<20))
 		}
 	}
 	return info
@@ -84,10 +84,10 @@ func engineLabel() string {
 }
 func preflight(ctx context.Context, d controller) error {
 	if exec.CommandContext(ctx, "systemctl", "is-active", "--quiet", "zapret-linux.service").Run() == nil {
-		return errors.New("сначала остановите zapret-linux.service")
+		return errors.New(tr("Stop zapret-linux.service first"))
 	}
 	if _, err := os.Stat(".state/applied.fwtype"); err == nil && !d.running() {
-		return errors.New("остались правила без процесса: sudo ./zapret.sh stop")
+		return errors.New(tr("Orphaned rules: sudo ./zapret.sh stop"))
 	}
 	return nil
 }

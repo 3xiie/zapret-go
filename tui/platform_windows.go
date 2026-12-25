@@ -14,9 +14,9 @@ import (
 )
 
 const platformName = "Windows"
-const privilegeHint = "нужны права администратора"
-const checkLabel = "Проверить все профили без запуска"
-const elevationMessage = "Откройте терминал от имени администратора и запустите zapret.cmd"
+const privilegeHint = "Administrator required"
+const checkLabel = "Check all profiles without starting"
+const elevationMessage = "Open a terminal as Administrator and run zapret.cmd"
 
 func engineLabel() string { return "winws2 · WinDivert" }
 
@@ -32,7 +32,7 @@ func lockProject() (*os.File, error) {
 	if err != nil {
 		f.Close()
 		if errors.Is(err, windows.ERROR_LOCK_VIOLATION) {
-			return nil, errors.New("выполняется другая операция")
+			return nil, errors.New(tr("Another operation is in progress"))
 		}
 		return nil, err
 	}
@@ -41,7 +41,7 @@ func lockProject() (*os.File, error) {
 
 func (m *model) authorize() tea.Cmd {
 	if !windows.GetCurrentProcessToken().IsElevated() {
-		m.notice = elevationMessage
+		m.notice = tr(elevationMessage)
 		m.stage = setup
 		return nil
 	}
@@ -50,7 +50,7 @@ func (m *model) authorize() tea.Cmd {
 
 func preflight(_ context.Context, _ controller) error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
-		return errors.New(elevationMessage)
+		return errors.New(tr(elevationMessage))
 	}
 	return checkRuntime()
 }
@@ -59,7 +59,7 @@ func checkRuntime() error {
 	for _, name := range []string{"winws2.exe", "cygwin1.dll", "WinDivert.dll", "WinDivert64.sys"} {
 		info, err := os.Stat(filepath.Join("bin", name))
 		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
-			return fmt.Errorf("проверьте bin/%s или повторите install.ps1", name)
+			return fmt.Errorf(tr("Check bin/%s or rerun install.ps1"), name)
 		}
 	}
 	return nil
@@ -74,6 +74,7 @@ func platformCLI() (bool, error) {
 	if err = os.Chdir(filepath.Dir(filepath.Dir(exe))); err != nil {
 		return true, err
 	}
+	loadLanguage()
 	if len(os.Args) < 2 || os.Args[1] == "test" || os.Args[1] == "tui" {
 		return false, nil
 	}
@@ -91,15 +92,15 @@ func (m *model) platformCommand(name string) tea.Cmd {
 func windowsCommand(name string) output {
 	d := localDaemon{}
 	if name == "status" || name == "diag" {
-		state := "остановлен"
+		state := tr("stopped")
 		if d.running() {
-			state = "работает · " + processInfo()
+			state = tr("running · ") + processInfo()
 		}
 		text := engineLabel() + " · " + state
 		if name == "status" {
 			return output{body: text}
 		}
-		text += fmt.Sprintf("\nПрава администратора: %t", windows.GetCurrentProcessToken().IsElevated())
+		text += fmt.Sprintf(tr("\nAdministrator privileges: %s"), tr(map[bool]string{true: "yes", false: "no"}[windows.GetCurrentProcessToken().IsElevated()]))
 		for _, tool := range []string{"curl.exe", "ping.exe"} {
 			p, err := exec.LookPath(tool)
 			if err != nil {
@@ -122,19 +123,19 @@ func windowsCommand(name string) output {
 		if err := windowsCheck(); err != nil {
 			return output{err: err}
 		}
-		return output{body: "Профили проверены без запуска WinDivert"}
+		return output{body: tr("Profiles checked without starting WinDivert")}
 	case "ipset", "hosts":
 		return windowsUpdate(name)
 	case "start", "stop", "restart", "recover":
 		if !windows.GetCurrentProcessToken().IsElevated() {
-			return output{err: errors.New(elevationMessage)}
+			return output{err: errors.New(tr(elevationMessage))}
 		}
 		if err := d.run(name); err != nil {
 			return output{err: err}
 		}
 		return windowsCommand("status")
 	default:
-		return output{err: fmt.Errorf("неизвестная команда: %s", name)}
+		return output{err: fmt.Errorf(tr("Unknown command: %s"), name)}
 	}
 }
 
@@ -161,10 +162,10 @@ func windowsUpdate(name string) output {
 		return output{err: err}
 	}
 	if info.Size() == 0 {
-		return output{err: errors.New("получен пустой список")}
+		return output{err: errors.New(tr("Received an empty list"))}
 	}
 	if err = os.Rename(tmp.Name(), target); err != nil {
 		return output{err: err}
 	}
-	return output{body: "Сохранено: " + target}
+	return output{body: tr("Saved: ") + target}
 }

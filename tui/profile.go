@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,7 +18,7 @@ func profileWords(text string) ([]string, error) {
 	for _, r := range strings.TrimPrefix(text, "\ufeff") {
 		switch {
 		case r == 0:
-			return nil, fmt.Errorf("NUL в аргументе")
+			return nil, errors.New(tr("NUL in argument"))
 		case r == quote:
 			quote = 0
 		case quote != 0:
@@ -34,7 +35,7 @@ func profileWords(text string) ([]string, error) {
 		}
 	}
 	if quote != 0 {
-		return nil, fmt.Errorf("Незакрытая кавычка в аргументах")
+		return nil, errors.New(tr("Unclosed quote in arguments"))
 	}
 	if word.Len() > 0 {
 		words = append(words, word.String())
@@ -58,12 +59,12 @@ func windowsSettings(config []byte) (map[string]string, error) {
 		}
 		k, v, ok := strings.Cut(line, "=")
 		if !ok {
-			return nil, fmt.Errorf("Некорректная строка config.env: %s", line)
+			return nil, fmt.Errorf(tr("Invalid config.env line: %s"), line)
 		}
 		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
 		if strings.HasPrefix(v, `"`) {
 			if len(v) < 2 || !strings.HasSuffix(v, `"`) {
-				return nil, fmt.Errorf("%s: незакрытая кавычка", k)
+				return nil, fmt.Errorf(tr("%s: unclosed quote"), k)
 			}
 			v = v[1 : len(v)-1]
 		}
@@ -79,7 +80,7 @@ var profileToken = regexp.MustCompile(`\$\{|\$[A-Za-z_]|%[A-Za-z_][A-Za-z0-9_]*%
 func renderWindows(c map[string]string) ([]string, error) {
 	name := c["STRATEGY"]
 	if name == "" || strings.ContainsAny(name, `/\:`) || !filepath.IsLocal(name+".conf") {
-		return nil, fmt.Errorf("Некорректный профиль: %s", name)
+		return nil, fmt.Errorf(tr("Invalid profile: %s"), name)
 	}
 	data, err := os.ReadFile(filepath.Join("profiles", name+".conf"))
 	if err != nil {
@@ -90,7 +91,7 @@ func renderWindows(c map[string]string) ([]string, error) {
 		return nil, err
 	}
 	if len(words) == 0 {
-		return nil, fmt.Errorf("Пустой профиль: %s", name)
+		return nil, fmt.Errorf(tr("Empty profile: %s"), name)
 	}
 	extra, err := profileWords(c["EXTRA_ARGS"])
 	if err != nil {
@@ -105,7 +106,7 @@ func renderWindows(c map[string]string) ([]string, error) {
 		a, e1 := strconv.ParseUint(lo, 10, 16)
 		b, e2 := strconv.ParseUint(hi, 10, 16)
 		if e1 != nil || e2 != nil || a == 0 || a > b {
-			return nil, fmt.Errorf("Некорректный диапазон портов: %s", ports)
+			return nil, fmt.Errorf(tr("Invalid port range: %s"), ports)
 		}
 	}
 	switch c["GAME_FILTER_MODE"] {
@@ -164,7 +165,7 @@ func renderWindows(c map[string]string) ([]string, error) {
 		default:
 			arg := replace.Replace(word)
 			if (i < len(words) && !strings.HasPrefix(arg, "--")) || profileToken.MatchString(arg) || strings.ContainsAny(arg, "\r\n") {
-				return nil, fmt.Errorf("Некорректный аргумент: %s", arg)
+				return nil, fmt.Errorf(tr("Invalid argument: %s"), arg)
 			}
 			args = append(args, arg)
 		}
@@ -216,7 +217,7 @@ func windowsCheck() error {
 		return err
 	}
 	if len(files) == 0 {
-		return fmt.Errorf("Нет профилей в profiles/")
+		return errors.New(tr("No profiles in profiles/"))
 	}
 	// Exercise optional dependencies even when disabled, without preparing runtime IP sets.
 	c["IPSET_MODE"], c["YOUTUBE_WS_MODE"] = "loaded", "ws-fake"
@@ -246,7 +247,7 @@ func windowsCheck() error {
 				return fmt.Errorf("%s: %w", file, err)
 			}
 			if !info.Mode().IsRegular() {
-				return fmt.Errorf("%s: ожидается файл %s", file, path)
+				return fmt.Errorf(tr("%s: expected a regular file at %s"), file, path)
 			}
 		}
 	}

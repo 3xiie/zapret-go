@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -35,7 +36,7 @@ func targets(ctx context.Context, dpi bool) ([]endpoint, error) {
 		if entries[0].Host == "" {
 			data, err := exec.CommandContext(ctx, "curl", "-q", "--noproxy", "*", "-fsS", "-m", "5", "--max-filesize", "524288", suiteURL).Output()
 			if err != nil {
-				return nil, fmt.Errorf("список DPI: %w", err)
+				return nil, fmt.Errorf(tr("DPI list: %w"), err)
 			}
 			if err = json.Unmarshal(data, &entries); err != nil {
 				return nil, err
@@ -43,7 +44,7 @@ func targets(ctx context.Context, dpi bool) ([]endpoint, error) {
 		}
 		for _, e := range entries {
 			if !hostPattern.MatchString(e.Host) {
-				return nil, fmt.Errorf("некорректный адрес DPI")
+				return nil, errors.New(tr("Invalid DPI host"))
 			}
 			list = append(list, endpoint{e.Host, "https://" + e.Host, ""})
 		}
@@ -67,13 +68,13 @@ func targets(ctx context.Context, dpi bool) ([]endpoint, error) {
 				e.ping = u.Hostname()
 			}
 			if e.name == "" || !hostPattern.MatchString(e.ping) {
-				return nil, fmt.Errorf("scripts/targets.txt:%d — неверный адрес", i+1)
+				return nil, fmt.Errorf(tr("scripts/targets.txt:%d — invalid host"), i+1)
 			}
 			list = append(list, e)
 		}
 	}
 	if len(list) == 0 {
-		return nil, fmt.Errorf("нет адресов для проверки")
+		return nil, errors.New(tr("No test targets"))
 	}
 	return list, nil
 }

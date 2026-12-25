@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,7 +21,7 @@ type setting struct {
 func settings() ([]setting, error) {
 	profiles, err := filepath.Glob("profiles/*.conf")
 	if err != nil || len(profiles) == 0 {
-		return nil, fmt.Errorf("Нет профилей в profiles/")
+		return nil, errors.New(tr("No profiles in profiles/"))
 	}
 	for i, p := range profiles {
 		profiles[i] = strings.TrimSuffix(filepath.Base(p), ".conf")
@@ -31,8 +32,8 @@ func settings() ([]setting, error) {
 	}
 	slices.SortFunc(profiles, func(a, b string) int { return strings.Compare(key(a), key(b)) })
 	rows := []setting{
-		{"STRATEGY", "Стратегия", profiles, 0},
-		{"GAME_FILTER_MODE", "Игровой фильтр", []string{"disabled", "all", "tcp", "udp"}, 0},
+		{"STRATEGY", "Strategy", profiles, 0},
+		{"GAME_FILTER_MODE", "Game filter", []string{"disabled", "all", "tcp", "udp"}, 0},
 		{"IPSET_MODE", "IPSet", []string{"loaded", "none", "any"}, 0},
 		{"YOUTUBE_WS_MODE", "YouTube WS", []string{"disabled", "ws-fake", "ws-disorder", "ws-disorder2"}, 0},
 	}
@@ -49,7 +50,7 @@ func settings() ([]setting, error) {
 			if k == r.key {
 				n := slices.Index(r.values, strings.Trim(v, `"`))
 				if n < 0 {
-					return nil, fmt.Errorf("Проверьте %s в config.env", k)
+					return nil, fmt.Errorf(tr("Check %s in config.env"), k)
 				}
 				rows[i].index = n
 			}
@@ -85,7 +86,7 @@ func save(rows []setting) error {
 			}
 		}
 		if !found {
-			return fmt.Errorf("Нет %s в config.env", r.key)
+			return fmt.Errorf(tr("Missing %s in config.env"), r.key)
 		}
 	}
 	f, err := os.CreateTemp(".", ".config-*")

@@ -59,17 +59,17 @@ func clean(text string) string {
 func value(r setting) string { return r.values[r.index] }
 func mode(dpi bool) string {
 	if dpi {
-		return "DPI · TCP 16–20 КБ"
+		return tr("DPI · TCP 16–20 KB")
 	}
 	return "HTTP · TLS 1.2 / 1.3 · ping"
 }
 func (m *model) screen() screen {
-	s := screen{title: sections[m.page], help: "↑↓ выбор   Enter действие"}
+	s := screen{title: tr(sections[m.page]), help: tr("↑↓ select   Enter activate")}
 	w := m.width()
 	if m.document != "" {
 		s.title = m.caption
 		s.items = strings.Split(ansi.Hardwrap(clean(m.document), w-3, true), "\n")
-		s.help = "↑↓ прокрутка   PgUp/PgDn страницы   Esc назад"
+		s.help = tr("↑↓ scroll   PgUp/PgDn page   Esc back")
 		return s
 	}
 	switch m.page {
@@ -77,28 +77,28 @@ func (m *model) screen() screen {
 		return m.listScreen()
 	case home:
 		if m.recoverable {
-			s.intro = []string{amber.Render("Обнаружен прерванный тест."), "Восстановить прежнее состояние службы?"}
-			s.items = []string{"Открыть диагностику", "Восстановить состояние"}
+			s.intro = []string{amber.Render(tr("Interrupted test detected.")), tr("Restore the previous service state?")}
+			s.items = []string{tr("Open diagnostics"), tr("Restore state")}
 			return s
 		}
-		action := "Запустить"
-		state := muted.Render("○ Остановлен")
+		action := tr("Start")
+		state := muted.Render(tr("○ Stopped"))
 		if m.active {
-			action = "Остановить"
-			state = green.Render("● Работает")
+			action = tr("Stop")
+			state = green.Render(tr("● Running"))
 			state += "  " + processInfo()
 		}
-		s.intro = []string{state, "", muted.Render("Профиль     ") + white.Render(value(m.rows[0])), muted.Render("Фильтры     ") + value(m.rows[1]) + " · IPSet " + value(m.rows[2]), muted.Render("YouTube WS  ") + value(m.rows[3]), ""}
+		s.intro = []string{state, "", muted.Render(tr("Profile     ")) + white.Render(value(m.rows[0])), muted.Render(tr("Filters     ")) + tr(value(m.rows[1])) + " · IPSet " + tr(value(m.rows[2])), muted.Render("YouTube WS  ") + tr(value(m.rows[3])), ""}
 		if m.h >= 19 {
-			s.intro[1] = muted.Render("Движок      ") + engineLabel()
+			s.intro[1] = muted.Render(tr("Engine      ")) + engineLabel()
 		}
 		if m.h < 17 {
-			s.intro = []string{state, "Профиль: " + value(m.rows[0])}
+			s.intro = []string{state, tr("Profile: ") + value(m.rows[0])}
 		}
-		s.items = []string{action, "Перезапустить", "Тесты стратегий", "Сменить стратегию"}
-		s.help = "Enter действие   r рестарт   t тесты"
+		s.items = []string{action, tr("Restart"), tr("Test strategies"), tr("Change strategy")}
+		s.help = tr("Enter select   r restart   t test")
 	case profiles:
-		s.intro = []string{muted.Render("Enter сохранит профиль для следующего запуска"), ""}
+		s.intro = []string{muted.Render(tr("Enter saves the profile for the next start")), ""}
 		for i, name := range m.rows[0].values {
 			mark := "  "
 			if i == m.rows[0].index {
@@ -108,28 +108,28 @@ func (m *model) screen() screen {
 		}
 	case options:
 		for _, r := range m.rows[1:] {
-			s.items = append(s.items, fmt.Sprintf("%-18s ‹ %s ›", r.label, value(r)))
+			s.items = append(s.items, fmt.Sprintf("%-18s ‹ %s ›", tr(r.label), tr(value(r))))
 		}
-		s.items = append(s.items, "Сохранить настройки")
-		s.help = "←→ изменить   s сохранить"
+		s.items = append(s.items, fmt.Sprintf("%-18s ‹ %s ›  F2", tr("Language"), tr("EN")), tr("Save settings"))
+		s.help = tr("←→ change   s save")
 	case diagnostics:
-		s.items = []string{checkLabel, "Диагностика системы", "Обновить список IPSet", "Скачать hosts для просмотра"}
+		s.items = []string{tr(checkLabel), tr("System diagnostics"), tr("Update IPSet list"), tr("Download hosts for review")}
 	case history:
 		for _, p := range m.reports {
 			s.items = append(s.items, filepath.Base(p))
 		}
 		if len(s.items) == 0 {
-			s.intro = []string{muted.Render("Отчётов пока нет. Нажмите t для запуска тестов.")}
+			s.intro = []string{muted.Render(tr("No reports yet. Press t to run tests."))}
 		}
 	case tests:
 		switch m.stage {
 		case setup:
-			s.items = []string{"Режим   ‹ " + mode(m.dpi) + " ›", aqua.Render(fmt.Sprintf("Начать проверку · %d из %d", len(m.picks()), len(m.selected))), "Выбрать все / снять выбор"}
+			s.items = []string{tr("Mode   ‹ ") + mode(m.dpi) + " ›", aqua.Render(fmt.Sprintf(tr("Run tests · %d of %d"), len(m.picks()), len(m.selected))), tr("Select all / clear selection")}
 			mark := "[ ]"
 			if m.compare {
 				mark = green.Render("[✓]")
 			}
-			s.items = append(s.items, mark+" Сравнить без zapret")
+			s.items = append(s.items, mark+tr(" Compare without zapret"))
 			for i, b := range m.selected {
 				mark := "[ ]"
 				if b {
@@ -137,42 +137,42 @@ func (m *model) screen() screen {
 				}
 				s.items = append(s.items, fmt.Sprintf("%s %2d  %s", mark, i+1, m.rows[0].values[i]))
 			}
-			s.help = "Space выбор   a все   / номера   F5 старт"
+			s.help = tr("Space toggle   a all   / numbers   F5 run")
 			if m.editing {
-				s.intro = []string{"Номера: " + m.rangeText + "▏"}
-				s.help = "1,3-5 или 0 для всех   Enter принять   Esc назад"
+				s.intro = []string{tr("Numbers: ") + m.rangeText + "▏"}
+				s.help = tr("1,3-5 or 0 for all   Enter apply   Esc back")
 			}
 		case confirm:
-			s.title = "Подтвердите проверку"
-			s.intro = []string{white.Render(mode(m.dpi)), fmt.Sprintf("Стратегий: %d · %s", len(m.picks()), privilegeHint), amber.Render("Временно изменятся сетевые правила.")}
+			s.title = tr("Confirm test")
+			s.intro = []string{white.Render(mode(m.dpi)), fmt.Sprintf(tr("Strategies: %d · %s"), len(m.picks()), tr(privilegeHint)), amber.Render(tr("Network rules will change temporarily."))}
 			if m.dpi {
-				s.intro = append(s.intro, "IPSet: any · POST 64 КиБ на протокол")
+				s.intro = append(s.intro, tr("IPSet: any · 64 KiB POST per protocol"))
 			}
 			if m.compare {
-				s.intro = append(s.intro, "Сперва замер с остановкой zapret.")
+				s.intro = append(s.intro, tr("Baseline runs with zapret stopped."))
 			}
-			s.intro = append(s.intro, "После теста восстановим состояние службы.")
-			s.items = []string{"Назад", "Начать тестирование"}
+			s.intro = append(s.intro, tr("Service state will be restored after testing."))
+			s.items = []string{tr("Back"), tr("Start testing")}
 		case running, finished:
 			if m.stage == running {
 				bar := max(5, min(44, w-14))
 				pct := 100 * m.done / max(1, m.total)
 				filled := bar * pct / 100
 				s.intro = []string{m.spin.View() + " " + m.phase, aqua.Render(strings.Repeat("━", filled)) + muted.Render(strings.Repeat("─", bar-filled)) + fmt.Sprintf(" %3d%%  %s", pct, time.Since(m.started).Round(time.Second))}
-				s.help = "Esc отменить и восстановить состояние"
+				s.help = tr("Esc cancel and restore previous state")
 			} else {
-				s.title = "Рейтинг стратегий"
-				best := "Нет успешных HTTP-проверок"
+				s.title = tr("Strategy ranking")
+				best := tr("No successful HTTP checks")
 				if len(m.progress.rows) > 0 && m.done == m.total && m.total > 0 {
 					r := m.progress.rows[0]
 					if !r.failed && r.score() > 0 {
-						best = "Лучшая: " + r.name
+						best = tr("Best: ") + r.name
 					}
 				} else {
-					best = "Проверка не завершена"
+					best = tr("Test incomplete")
 				}
 				s.intro = []string{aqua.Render(best)}
-				s.help = "Enter отчёт   Esc новая проверка"
+				s.help = tr("Enter report   Esc new test")
 			}
 			extra := 0
 			if m.measured {
@@ -181,10 +181,10 @@ func (m *model) screen() screen {
 			}
 			narrow := w < 49+extra
 			nameWidth := max(9, w-37-extra)
-			heading := "  " + fit("Стратегия", nameWidth) + "   HTTP TLS1.2 TLS1.3   Ping  Итог"
+			heading := "  " + fit(tr("Strategy"), nameWidth) + tr("   HTTP TLS1.2 TLS1.3   Ping Score")
 			if narrow {
 				nameWidth = max(8, w-20-extra)
-				heading = "  " + fit("Стратегия", nameWidth) + "     OK   Итог"
+				heading = "  " + fit(tr("Strategy"), nameWidth) + tr("     OK  Score")
 			}
 			if m.measured {
 				heading += "     Δ"
@@ -194,7 +194,7 @@ func (m *model) screen() screen {
 				name := strings.TrimPrefix(r.name, "general ")
 				line := fit(name, nameWidth)
 				if r.failed {
-					line += red.Render("   Ошибка")
+					line += red.Render(tr("   Error"))
 				} else {
 					if narrow {
 						line += fmt.Sprintf(" %6d", r.score())
@@ -233,7 +233,7 @@ func (m *model) screen() screen {
 				s.items = append(s.items, line)
 			}
 			if m.stage == finished && len(s.items) == 0 {
-				s.items = []string{"Вернуться к выбору"}
+				s.items = []string{tr("Back to selection")}
 			}
 		}
 	}
@@ -245,19 +245,19 @@ func (m *model) View() tea.View {
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	if w < 38 || h < 14 {
-		v.Content = ansi.Truncate("Нужно 38×14 или больше · q выход", max(1, w), "")
+		v.Content = ansi.Truncate(tr("Minimum 38×14 · q quit"), max(1, w), "")
 		return v
 	}
 	s := m.screen()
 	side := m.side()
 	cap := m.capacity(s)
 	off := m.offset(s)
-	state := muted.Render("○ остановлен")
+	state := muted.Render(tr("○ stopped"))
 	if m.active {
-		state = green.Render("● работает")
+		state = green.Render(tr("● running"))
 	}
 	if m.stage == running {
-		state = aqua.Render("● проверка")
+		state = aqua.Render(tr("● testing"))
 	}
 	title := "  " + aqua.Render("ZAPRET") + muted.Render(" / "+platformName)
 	if side == 0 {
@@ -271,7 +271,7 @@ func (m *model) View() tea.View {
 			nav := ""
 			i := y - 3
 			if i >= 0 && i < len(sections) {
-				nav = fmt.Sprintf("  %d  %s", i+1, sections[i])
+				nav = fmt.Sprintf("  %d  %s", i+1, tr(sections[i]))
 				if i == m.page {
 					nav = aqua.Render(nav)
 				} else {
@@ -308,14 +308,14 @@ func (m *model) View() tea.View {
 	if m.busy {
 		note = m.spin.View() + " " + note
 	}
-	footer := "Tab разделы   1–7 переход   q выход"
+	footer := "F2 EN/RU   " + tr("Tab sections   1–7 jump   q quit")
 	if m.page == tests && m.stage == finished && m.document == "" {
 		footer = s.help
 	}
 	if m.stage == running {
-		footer = "Esc отменить · дождитесь восстановления"
+		footer = tr("Esc cancel · wait for recovery")
 	} else if m.dirty {
-		footer = "s сохранить изменения   q выйти без сохранения"
+		footer = tr("s save changes   q quit without saving")
 	}
 	lines = append(lines, rule, "  "+fit(note, w-2), "  "+muted.Render(fit(footer, w-2)))
 	v.Content = strings.Join(lines, "\n")

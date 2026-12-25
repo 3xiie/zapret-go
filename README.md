@@ -35,7 +35,7 @@
 | Recovery | Restore the previous service state after an interrupted test. A project lock prevents conflicting operations in the same checkout. |
 
 > [!IMPORTANT]
-> **Windows 10/11 x64 is a preview.** The Russian interface, settings, lists and reports are shared. Windows uses a separate `winws2.exe` process and WinDivert. Live driver operation and recovery still need validation on Windows hardware.
+> **Windows 10/11 x64 is a preview.** The bilingual interface, settings, lists and reports are shared. Windows uses a separate `winws2.exe` process and WinDivert. Live driver operation and recovery still need validation on Windows hardware.
 
 ## 🔄 How it works
 
@@ -122,17 +122,19 @@ git pull --ff-only && ./install.sh
 
 ## 🧭 Usage
 
+**English is the default.** Press `F2` or open `5` → **Settings → Language** and use `←` / `→` or `Enter` to toggle English and Russian. The interface updates immediately and saves the choice in `.language` in this checkout, independently of `config.env`. Switch before starting a test to choose the language of its report. Existing reports retain their original text.
+
 Use `Tab` / `Shift+Tab` to switch sections, `↑` / `↓` to navigate, `Enter` to select, `Esc` to go back and `q` to quit. Mouse clicks and scrolling are supported. The sidebar collapses below 76 columns; the minimum size is 38×14.
 
 | Key | Section | Main action |
 |---|---|---|
-| `1` | Обзор | Check status, start, stop or restart the engine. |
-| `2` | Стратегии | Save the profile for the next start. |
-| `3` | Тестирование | Select profiles and run comparisons. |
-| `4` | История | Open a report with `Enter`. |
-| `5` | Настройки | Change values with `←` / `→`, save with `s`. |
-| `6` | Диагностика | Check the system, update IPs or download a hosts file for review. |
-| `7` | Списки | Add (`a`), edit (`e`), delete (`d`) or search (`/`). |
+| `1` | Overview | Check status, start, stop or restart the engine. |
+| `2` | Strategies | Save the profile for the next start. |
+| `3` | Testing | Select profiles and run comparisons. |
+| `4` | History | Open a report with `Enter`. |
+| `5` | Settings | Change values with `←` / `→`, save with `s`. |
+| `6` | Diagnostics | Check the system, update IPs or download a hosts file for review. |
+| `7` | Lists | Add (`a`), edit (`e`), delete (`d`) or search (`/`). |
 
 ```bash
 ./zapret.sh status
@@ -160,7 +162,7 @@ Choose a mode, use `Space` to toggle profiles, `a` to select or clear all, or `/
 | Standard | HTTPS HEAD requests and ping against `scripts/targets.txt`. Any received HTTP response, including 403 or 404, counts as connectivity. |
 | DPI | A 64 KiB random POST per protocol and host from the [Hyperion suite](https://github.com/hyperion-cs/dpi-checkers). `MONITOR_HOST` selects a single hostname. IPSet temporarily switches to `any`. |
 
-**Сравнить без zapret** is enabled by default. It stops this instance for a control run; other network software stays active. `Δ` is the change in successful HTTP/TLS requests compared with that run. Ping breaks ties. The highest-ranked profile is not applied automatically.
+**Compare without zapret** is enabled by default. It stops this instance for a control run; other network software stays active. `Δ` is the change in successful HTTP/TLS requests compared with that run. Ping breaks ties. The highest-ranked profile is not applied automatically.
 
 > [!NOTE]
 > A successful request does not verify video playback or voice calls. `LIKELY_BLOCKED` means the upload timed out without receiving data; it does not establish the cause.
@@ -196,7 +198,7 @@ These files and `config.env` are excluded from Git. `./zapret.sh hosts` saves a 
 
 ## 🛟 Recovery
 
-If a test was interrupted, choose **Обзор → Восстановить состояние**. On Windows run `.\zapret.cmd recover` as Administrator. On Linux run:
+If a test was interrupted, choose **Overview → Restore state**. On Windows run `.\zapret.cmd recover` as Administrator. On Linux run:
 
 ```bash
 sudo ./zapret.sh recover

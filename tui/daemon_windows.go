@@ -49,7 +49,7 @@ func inspectWinProcess(h windows.Handle) (winIdentity, error) {
 		return winIdentity{}, err
 	}
 	if !strings.EqualFold(windows.UTF16ToString(buf[:n]), want) {
-		return winIdentity{}, fmt.Errorf("чужой процесс PID %d", pid)
+		return winIdentity{}, fmt.Errorf(tr("PID %d belongs to another program"), pid)
 	}
 	return winIdentity{PID: pid, Created: created.Nanoseconds()}, nil
 }
@@ -65,7 +65,7 @@ func openWinProcess(access uint32) (windows.Handle, winIdentity, error) {
 		return 0, id, err
 	}
 	if json.Unmarshal(data, &id) != nil || id.PID == 0 || id.Created <= 0 {
-		return 0, id, fmt.Errorf("повреждён %s", winPID)
+		return 0, id, fmt.Errorf(tr("Corrupt file: %s"), winPID)
 	}
 	h, err := windows.OpenProcess(access|windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, id.PID)
 	if err == windows.ERROR_INVALID_PARAMETER {
@@ -82,7 +82,7 @@ func openWinProcess(access uint32) (windows.Handle, winIdentity, error) {
 			return h, id, nil
 		}
 		if err == nil {
-			err = fmt.Errorf("PID %d уже используется другим процессом", id.PID)
+			err = fmt.Errorf(tr("PID %d is already in use by another process"), id.PID)
 		}
 	}
 	windows.CloseHandle(h)
@@ -117,7 +117,7 @@ func rejectForeignWinws(allowed uint32) error {
 	entry.Size = uint32(unsafe.Sizeof(entry))
 	for err = windows.Process32First(snap, &entry); err == nil; err = windows.Process32Next(snap, &entry) {
 		if entry.ProcessID != allowed && strings.EqualFold(windows.UTF16ToString(entry.ExeFile[:]), "winws2.exe") {
-			return fmt.Errorf("запущен сторонний winws2.exe (PID %d)", entry.ProcessID)
+			return fmt.Errorf(tr("Another winws2.exe is running (PID %d)"), entry.ProcessID)
 		}
 	}
 	if err == windows.ERROR_NO_MORE_FILES {
@@ -180,7 +180,7 @@ func startWinProcess(config string) error {
 	check.Dir, check.Stdout, check.Stderr = filepath.Dir(exe), log, log
 	check.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	if err = check.Run(); err != nil {
-		return fmt.Errorf("winws2 --dry-run: %w (см. %s)", err, winLog)
+		return fmt.Errorf(tr("winws2 --dry-run: %w (see %s)"), err, winLog)
 	}
 	if err = writeWinState(winActive, data); err != nil {
 		return err
@@ -224,7 +224,7 @@ func registerWinProcess(h windows.Handle) error {
 		return err
 	}
 	if status != uint32(windows.WAIT_TIMEOUT) {
-		return fmt.Errorf("winws2 завершился, см. %s", winLog)
+		return fmt.Errorf(tr("winws2 exited; see %s"), winLog)
 	}
 	return rejectForeignWinws(id.PID)
 }
@@ -242,7 +242,7 @@ func stopWinProcess(h windows.Handle) error {
 			return err
 		}
 		if status != windows.WAIT_OBJECT_0 {
-			return errors.New("winws2 не остановлен")
+			return errors.New(tr("winws2 did not stop"))
 		}
 	}
 	return removeWinState(winPID)
@@ -251,7 +251,7 @@ func stopWinProcess(h windows.Handle) error {
 // The caller holds lockProject for the whole operation or trial.
 func (localDaemon) run(args ...string) error {
 	if len(args) == 0 || (args[0] == "test-start" && (len(args) != 2 || args[1] == "")) || (args[0] != "test-start" && len(args) != 1) {
-		return errors.New("неверные аргументы управления winws2")
+		return errors.New(tr("Invalid winws2 command arguments"))
 	}
 	admins, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
 	if err != nil {
@@ -262,7 +262,7 @@ func (localDaemon) run(args ...string) error {
 		return err
 	}
 	if !member || !windows.GetCurrentProcessToken().IsElevated() {
-		return errors.New(elevationMessage)
+		return errors.New(tr(elevationMessage))
 	}
 	if err := os.MkdirAll(".state", 0700); err != nil {
 		return err
@@ -277,7 +277,7 @@ func (localDaemon) run(args ...string) error {
 			return err
 		}
 		if info.Sys().(*syscall.Win32FileAttributeData).FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 || (path != ".state" && !info.Mode().IsRegular()) {
-			return fmt.Errorf("небезопасный путь: %s", path)
+			return fmt.Errorf(tr("Unsafe path: %s"), path)
 		}
 		switch path {
 		case winBackup:
@@ -302,7 +302,7 @@ func (localDaemon) run(args ...string) error {
 	switch args[0] {
 	case "start", "restart":
 		if pending {
-			return errors.New("сначала восстановите состояние после теста")
+			return errors.New(tr("Restore the previous state after testing first"))
 		}
 		if args[0] == "start" && h != 0 {
 			return nil
@@ -315,7 +315,7 @@ func (localDaemon) run(args ...string) error {
 		return stopWinProcess(h)
 	case "test-backup":
 		if pending || h == 0 {
-			return errors.New("состояние изменилось")
+			return errors.New(tr("State changed"))
 		}
 		data, err := os.ReadFile(winActive)
 		if err != nil {
@@ -324,15 +324,15 @@ func (localDaemon) run(args ...string) error {
 		return writeWinState(winBackup, data)
 	case "test-inactive":
 		if pending || h != 0 {
-			return errors.New("состояние изменилось")
+			return errors.New(tr("State changed"))
 		}
 		return writeWinState(winInactive, nil)
 	case "test-stop", "test-start", "test-restore", "test-finish", "recover":
 		if !pending {
-			return errors.New("нет активного теста")
+			return errors.New(tr("No active test"))
 		}
 	default:
-		return fmt.Errorf("неизвестная команда: %s", args[0])
+		return fmt.Errorf(tr("Unknown command: %s"), args[0])
 	}
 	switch args[0] {
 	case "test-stop":
@@ -343,14 +343,14 @@ func (localDaemon) run(args ...string) error {
 		}
 	default:
 		if h != 0 {
-			return errors.New("winws2 ещё запущен")
+			return errors.New(tr("winws2 is still running"))
 		}
 	}
 	if args[0] == "test-start" {
 		return startWinProcess(args[1])
 	}
 	if args[0] == "test-restore" && !backup || args[0] == "test-finish" && backup {
-		return errors.New("неверное состояние теста")
+		return errors.New(tr("Invalid test state"))
 	}
 	if backup {
 		if err = startWinProcess(winBackup); err != nil {

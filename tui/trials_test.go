@@ -119,7 +119,7 @@ func TestComparison(t *testing.T) {
 			if !errors.Is(err, context.Canceled) || !d.active || !slices.Equal(d.calls, []string{"test-backup", "test-stop", "test-start", "test-stop", "test-restore"}) || !strings.HasSuffix(d.configs[0], "IPSET_MODE=any\n") {
 				t.Fatal(d, err)
 			}
-		} else if err != nil || d.active || p.done != 2 || p.rows[0].name != "second" || !strings.Contains(log.String(), "Лучшая стратегия: second") {
+		} else if err != nil || d.active || p.done != 2 || p.rows[0].name != "second" || !strings.Contains(log.String(), "Best strategy: second") {
 			t.Fatal(err, p, log.String())
 		}
 	}

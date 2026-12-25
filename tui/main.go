@@ -34,7 +34,7 @@ const (
 	finished
 )
 
-var sections = []string{"Обзор", "Стратегии", "Тестирование", "История", "Настройки", "Диагностика", "Списки"}
+var sections = []string{"Overview", "Strategies", "Testing", "History", "Settings", "Diagnostics", "Lists"}
 var commands = []string{"check", "diag", "ipset", "hosts"}
 
 type pulse time.Time
@@ -114,7 +114,7 @@ func parseRange(s string, n int) ([]bool, error) {
 		a, e := strconv.Atoi(l)
 		z, f := strconv.Atoi(r)
 		if e != nil || f != nil || a < 1 || z < a || z > n {
-			return nil, fmt.Errorf("Нужны номера от 1 до %d, например 1,3-5", n)
+			return nil, fmt.Errorf(tr("Enter numbers from 1 to %d, e.g. 1,3-5"), n)
 		}
 		for i := a - 1; i < z; i++ {
 			b[i] = true
@@ -130,7 +130,7 @@ func (m *model) save() bool {
 		return false
 	}
 	m.dirty = false
-	m.notice = "Сохранено · изменения применятся при запуске"
+	m.notice = tr("Saved · changes apply on next start")
 	return true
 }
 func (m *model) command(name string) tea.Cmd {
@@ -138,8 +138,8 @@ func (m *model) command(name string) tea.Cmd {
 		return nil
 	}
 	m.busy = true
-	m.caption = name
-	m.notice = "Выполнение · " + name
+	m.caption = tr(name)
+	m.notice = tr("Running · ") + tr(name)
 	if name == "start" || name == "stop" || name == "restart" || name == "recover" {
 		args := []string{"./zapret.sh", name}
 		if os.Geteuid() != 0 {
@@ -160,7 +160,7 @@ func (m *model) open(title, text string) {
 	m.caption = title
 	m.document = strings.TrimSpace(text)
 	if m.document == "" {
-		m.document = "Нет данных"
+		m.document = tr("No data")
 	}
 	m.pos = 0
 	m.notice = ""
@@ -184,7 +184,7 @@ func (m *model) start() tea.Cmd {
 	m.stage = running
 	m.pos = 0
 	m.started = time.Now()
-	m.progress = progress{phase: "Подготовка проверок…"}
+	m.progress = progress{phase: tr("Preparing tests…")}
 	m.notice = ""
 	t := trial{profiles: m.picks(), dpi: m.dpi, baseline: m.compare, daemon: localDaemon{}, measure: probe, notify: func(p progress) {
 		select {
@@ -197,11 +197,11 @@ func (m *model) start() tea.Cmd {
 }
 func (m *model) ask() {
 	if m.dirty {
-		m.notice = "Сначала сохраните настройки (s)"
+		m.notice = tr("Save settings first (s)")
 		return
 	}
 	if len(m.picks()) == 0 {
-		m.notice = "Отметьте хотя бы одну стратегию"
+		m.notice = tr("Select at least one strategy")
 		return
 	}
 	m.stage = confirm
@@ -245,6 +245,10 @@ func (m *model) activate(k string) tea.Cmd {
 		m.save()
 	case options:
 		if m.pos == len(m.rows)-1 {
+			m.toggleLanguage()
+			return nil
+		}
+		if m.pos == len(m.rows) {
 			m.save()
 			break
 		}
@@ -255,7 +259,7 @@ func (m *model) activate(k string) tea.Cmd {
 		}
 		r.index = (r.index + step + len(r.values)) % len(r.values)
 		m.dirty = true
-		m.notice = "Изменено · s сохранить"
+		m.notice = tr("Modified · s to save")
 	case diagnostics:
 		return m.command(commands[m.pos])
 	case history:
@@ -329,13 +333,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.busy = false
 		m.active = localDaemon{}.running()
 		if v.err != nil {
-			v.body += "\nОшибка: " + v.err.Error()
+			v.body += tr("\nError: ") + v.err.Error()
 		}
 		m.open(m.caption, v.body)
 	case authorized:
 		m.busy = false
 		if v.err != nil {
-			m.notice = "Нет подтверждения sudo"
+			m.notice = tr("sudo authorization failed")
 			m.stage = setup
 		} else {
 			return m, m.start()
@@ -346,7 +350,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, waitForEvent(m.events)
 	case complete:
 		m.recoverable = recoveryAvailable()
-		cancelled := m.notice == "Отмена…"
+		cancelled := m.notice == tr("Cancelling…")
 		m.cancel()
 		m.cancel = nil
 		m.active = localDaemon{}.running()
@@ -357,10 +361,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if v.err != nil {
 			m.notice = v.err.Error()
 			if cancelled && v.err.Error() == context.Canceled.Error() {
-				m.notice = "Отменено · исходное состояние восстановлено"
+				m.notice = tr("Cancelled · previous state restored")
 			}
 		} else {
-			m.notice = "Завершено · исходное состояние восстановлено"
+			m.notice = tr("Done · previous state restored")
 		}
 	case tea.KeyPressMsg:
 		k = v.String()
@@ -403,12 +407,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if m.stage == running {
 		if k == "esc" || k == "q" || k == "ctrl+c" {
-			m.notice = "Отмена…"
+			m.notice = tr("Cancelling…")
 			m.cancel()
 		}
 		return m, nil
 	}
 	if (m.w < 38 || m.h < 14) && k != "ctrl+c" && k != "q" {
+		return m, nil
+	}
+	if k == "f2" {
+		m.toggleLanguage()
 		return m, nil
 	}
 	if m.page == lists && m.editor != nil && m.listKey(k, text) {
@@ -511,7 +519,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 	case "left", "right":
-		if m.page == options && m.pos < len(m.rows)-1 || m.page == tests && m.stage == setup && m.pos == 0 {
+		if m.page == options && m.pos < len(m.rows) || m.page == tests && m.stage == setup && m.pos == 0 {
 			return m, m.activate(k)
 		}
 	case "space", " ":
@@ -526,6 +534,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 func run() error {
+	loadLanguage()
 	rows, err := settings()
 	if err != nil {
 		return err

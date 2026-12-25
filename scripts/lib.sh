@@ -16,18 +16,25 @@ APPLIED_FW="$STATE_DIR/applied.fwtype"
 
 mkdir -p "$STATE_DIR"
 
-lock_project() {
-  exec 9<"$ROOT_DIR"
-  flock -n 9 || die 'Выполняется другая операция. Дождитесь её завершения.'
+ui_lang=en
+if [[ -f $ROOT_DIR/.language ]] && grep -qx ru "$ROOT_DIR/.language"; then ui_lang=ru; fi
+# An optional second message supplies the Russian version.
+say() {
+  if [[ $ui_lang == ru && $# == 2 ]]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi
 }
 
-log()  { printf '[zapret-linux] %s\n' "$*"; }
-warn() { printf '[zapret-linux] WARN: %s\n' "$*" >&2; }
-die()  { printf '[zapret-linux] ERROR: %s\n' "$*" >&2; exit 1; }
+lock_project() {
+  exec 9<"$ROOT_DIR"
+  flock -n 9 || die "Another operation is in progress. Wait for it to finish." "Выполняется другая операция. Дождитесь её завершения."
+}
+
+log()  { printf '[zapret-linux] '; say "$@"; }
+warn() { printf '[zapret-linux] WARN: ' >&2; say "$@" >&2; }
+die()  { printf '[zapret-linux] ERROR: ' >&2; say "$@" >&2; exit 1; }
 
 need_root() {
   if [[ ${EUID:-$(id -u)} -ne 0 ]]; then
-    die "This action requires root. Re-run with sudo."
+    die "This action requires root. Re-run with sudo." "Требуются права root. Повторите с sudo."
   fi
 }
 
@@ -40,7 +47,7 @@ load_config() {
       STRATEGY|GAME_FILTER_MODE|GAME_FILTER_TCP_RANGE|GAME_FILTER_UDP_RANGE|IPSET_MODE|YOUTUBE_WS_MODE|QNUM|FWTYPE|NFQWS2_BIN|EXTRA_ARGS|DEBUG_LOG)
         value=${value#\"}; value=${value%\"}
         printf -v "$key" '%s' "$value" ;;
-      *) die "Unknown setting: $key" ;;
+      *) die "Unknown setting: $key" "Неизвестная настройка: $key" ;;
     esac
   done < "$file"
   STRATEGY="${STRATEGY:-general}"
@@ -54,10 +61,10 @@ load_config() {
   NFQWS2_BIN="${NFQWS2_BIN:-}"
   EXTRA_ARGS="${EXTRA_ARGS:-}"
   DEBUG_LOG="${DEBUG_LOG:-0}"
-  [[ $QNUM =~ ^[0-9]{1,5}$ && 10#$QNUM -le 65535 ]] || die "Invalid QNUM"
-  [[ $STRATEGY != */* ]] || die "Invalid profile"
+  [[ $QNUM =~ ^[0-9]{1,5}$ && 10#$QNUM -le 65535 ]] || die "Invalid QNUM" "Неверное значение QNUM"
+  [[ $STRATEGY != */* ]] || die "Invalid profile" "Неверный профиль"
   for value in "$GAME_FILTER_TCP_RANGE" "$GAME_FILTER_UDP_RANGE"; do
-    [[ $value =~ ^[0-9]+(-[0-9]+)?$ ]] || die "Invalid port range"
+    [[ $value =~ ^[0-9]+(-[0-9]+)?$ ]] || die "Invalid port range" "Неверный диапазон портов"
   done
 }
 
@@ -71,13 +78,13 @@ detect_fwtype() {
   elif command -v iptables >/dev/null 2>&1; then
     echo "iptables"
   else
-    die "Neither nftables nor iptables found."
+    die "Neither nftables nor iptables found." "Не найдены nftables и iptables."
   fi
 }
 
 find_nfqws2() {
   if [[ -n "$NFQWS2_BIN" ]]; then
-    [[ -x "$NFQWS2_BIN" ]] || die "NFQWS2_BIN is set but not executable: $NFQWS2_BIN"
+    [[ -x "$NFQWS2_BIN" ]] || die "NFQWS2_BIN is set but not executable: $NFQWS2_BIN" "Нет прав на запуск NFQWS2_BIN: $NFQWS2_BIN"
     echo "$NFQWS2_BIN"
     return
   fi
@@ -101,7 +108,7 @@ find_nfqws2() {
 profile_path() {
   local name="$1"
   local p="$ROOT_DIR/profiles/${name}.conf"
-  [[ -f "$p" ]] || die "Profile not found: $p"
+  [[ -f "$p" ]] || die "Profile not found: $p" "Профиль не найден: $p"
   echo "$p"
 }
 
@@ -173,7 +180,7 @@ prepare_ipset() {
       if [[ -f "$src" ]]; then
         cp "$src" "$out"
       else
-        die "Missing $src"
+        die "Missing $src" "Отсутствует $src"
       fi
       ;;
   esac

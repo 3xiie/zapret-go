@@ -10,9 +10,9 @@ import (
 )
 
 var userLists = []struct{ title, path string }{
-	{"Домены", "lists/list-general-user.txt"},
-	{"Исключения доменов", "lists/list-exclude-user.txt"},
-	{"Исключения IP и подсетей", "lists/ipset-exclude-user.txt"},
+	{"Domains", "lists/list-general-user.txt"},
+	{"Excluded domains", "lists/list-exclude-user.txt"},
+	{"Excluded IPs and networks", "lists/ipset-exclude-user.txt"},
 }
 var domainLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
@@ -27,20 +27,20 @@ func normalizeEntry(text string, ip bool) (string, error) {
 				return p.Addr().String(), nil
 			}
 			if p != p.Masked() {
-				return "", fmt.Errorf("Укажите адрес сети %s", p.Masked())
+				return "", fmt.Errorf(tr("Use the network address %s"), p.Masked())
 			}
 			return p.String(), nil
 		}
-		return "", errors.New("Нужен IP или подсеть CIDR")
+		return "", errors.New(tr("Enter an IP address or CIDR network"))
 	}
 	text = strings.TrimSuffix(strings.ToLower(text), ".")
 	labels := strings.Split(text, ".")
 	if len(text) > 253 || len(labels) < 2 || !strings.ContainsAny(labels[len(labels)-1], "abcdefghijklmnopqrstuvwxyz") {
-		return "", errors.New("Введите домен, например example.org")
+		return "", errors.New(tr("Enter a domain, e.g. example.org"))
 	}
 	for _, part := range labels {
 		if !domainLabel.MatchString(part) {
-			return "", errors.New("Нужен домен без URL, пути и пробелов (ASCII или Punycode)")
+			return "", errors.New(tr("Enter a domain without a scheme, path or spaces (ASCII or Punycode)"))
 		}
 	}
 	return text, nil
@@ -80,7 +80,7 @@ func (l *listEditor) commit(pos int) error {
 	idx := -1
 	if l.action == "edit" || l.action == "delete" {
 		if pos < 0 || pos >= len(l.shown) {
-			return errors.New("Нет записи")
+			return errors.New(tr("No entry"))
 		}
 		idx = l.shown[pos]
 	}
@@ -95,7 +95,7 @@ func (l *listEditor) commit(pos int) error {
 		for i, s := range lines {
 			other, _ := normalizeEntry(s, l.index == 2)
 			if i != idx && other == v {
-				return fmt.Errorf("Дубликат в строке %d", i+1)
+				return fmt.Errorf(tr("Duplicate on line %d"), i+1)
 			}
 		}
 		if idx < 0 {
@@ -115,7 +115,7 @@ func (l *listEditor) commit(pos int) error {
 		return err
 	}
 	if string(data) != l.original {
-		return errors.New("Файл изменён извне. Откройте список заново")
+		return errors.New(tr("File changed externally. Reopen the list"))
 	}
 	content := strings.Join(lines, "\n")
 	if len(lines) > 0 {
@@ -177,7 +177,7 @@ func (m *model) listKey(k, text string) bool {
 				m.pos = len(l.shown) - 1
 			}
 			m.pos = max(0, min(m.pos, len(l.shown)-1))
-			m.notice = "Сохранено · перезапустите службу для применения"
+			m.notice = tr("Saved · restart the service to apply")
 		case "backspace":
 			r := []rune(l.input)
 			if len(r) > 0 {
@@ -230,29 +230,29 @@ func (m *model) listKey(k, text string) bool {
 	return true
 }
 func (m *model) listScreen() screen {
-	s := screen{title: "Пользовательские списки", help: "Enter открыть список"}
+	s := screen{title: tr("Custom lists"), help: tr("Enter open list")}
 	l := m.editor
 	if l == nil {
 		for _, f := range userLists {
-			s.items = append(s.items, f.title)
+			s.items = append(s.items, tr(f.title))
 		}
 		return s
 	}
-	s.title = userLists[l.index].title + fmt.Sprintf(" · %d", len(l.shown))
-	s.help = "a добавить   e изменить   d удалить   / найти   Esc назад"
+	s.title = tr(userLists[l.index].title) + fmt.Sprintf(" · %d", len(l.shown))
+	s.help = tr("a add   e edit   d delete   / search   Esc back")
 	if l.query != "" {
-		s.intro = append(s.intro, "Поиск: "+clean(l.query))
+		s.intro = append(s.intro, tr("Search: ")+clean(l.query))
 	}
 	if l.action != "" {
-		label := map[string]string{"edit": "Изменить", "add": "Добавить", "search": "Найти", "delete": "Удалить?"}[l.action]
+		label := map[string]string{"edit": tr("Edit"), "add": tr("Add"), "search": tr("Search"), "delete": tr("Delete?")}[l.action]
 		s.intro = append(s.intro, aqua.Render(label+": "+clean(l.input)+"▏"))
-		s.help = "Enter подтвердить   Esc отменить"
+		s.help = tr("Enter confirm   Esc cancel")
 	}
 	for _, idx := range l.shown {
 		s.items = append(s.items, clean(l.lines[idx]))
 	}
 	if len(l.shown) == 0 {
-		s.intro = append(s.intro, "Нет записей · a добавить")
+		s.intro = append(s.intro, tr("No entries · a to add"))
 	}
 	return s
 }

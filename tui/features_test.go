@@ -24,7 +24,7 @@ func TestBaseline(t *testing.T) {
 	}}
 	err := tr.compare(t.Context(), []endpoint{{name: "one"}}, "", "report", w)
 	w.Flush()
-	if err != nil || !d.active || !last.measured || last.baseline.score() != 2 || last.done != 2 || last.total != 2 || len(last.rows) != 1 || !strings.Contains(report.String(), "всего HTTP/TLS +1") {
+	if err != nil || !d.active || !last.measured || last.baseline.score() != 2 || last.done != 2 || last.total != 2 || len(last.rows) != 1 || !strings.Contains(report.String(), "total HTTP/TLS +1") {
 		t.Fatal(err, last, report.String())
 	}
 }

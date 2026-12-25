@@ -92,7 +92,7 @@ func lockProject() (*os.File, error) {
 	}
 	if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		f.Close()
-		return nil, errors.New("выполняется другая операция")
+		return nil, errors.New(tr("Another operation is in progress"))
 	}
 	return f, nil
 }
@@ -138,13 +138,13 @@ func (t trial) run(ctx context.Context) error {
 	}
 	defer lock.Close()
 	if exec.CommandContext(ctx, "systemctl", "is-active", "--quiet", "zapret-linux.service").Run() == nil {
-		return errors.New("сначала остановите zapret-linux.service")
+		return errors.New(tr("Stop zapret-linux.service first"))
 	}
 	if interrupted() {
-		return errors.New("прерванный тест: Обзор → Восстановить состояние")
+		return errors.New(tr("Interrupted test: Overview → Restore state"))
 	}
 	if _, err = os.Stat(".state/applied.fwtype"); err == nil && !t.daemon.running() {
-		return errors.New("остались правила без процесса: sudo ./zapret.sh stop")
+		return errors.New(tr("Orphaned rules: sudo ./zapret.sh stop"))
 	}
 	base, err := os.ReadFile("config.env")
 	if os.IsNotExist(err) {
@@ -162,7 +162,7 @@ func (t trial) run(ctx context.Context) error {
 	w := bufio.NewWriter(f)
 	err = t.compare(ctx, list, string(base), path, w)
 	if err != nil {
-		fmt.Fprintln(w, "Прервано:", err)
+		fmt.Fprintln(w, tr("Interrupted:"), err)
 	}
 	return errors.Join(err, w.Flush())
 }
@@ -181,7 +181,7 @@ func (t trial) compare(ctx context.Context, list []endpoint, base, path string, 
 		rand.Read(payload)
 		mode = "DPI · IPSet=any"
 	}
-	fmt.Fprintf(w, "%s | %s | узлов: %d\n", time.Now().Format(time.DateTime), mode, len(list))
+	fmt.Fprintf(w, tr("%s | %s | targets: %d\n"), time.Now().Format(time.DateTime), mode, len(list))
 	p := progress{total: len(t.profiles) * len(list), path: path}
 	if t.baseline {
 		p.total += len(list)
@@ -205,7 +205,7 @@ func (t trial) compare(ctx context.Context, list []endpoint, base, path string, 
 		return err
 	}
 	defer func() {
-		send("Восстанавливаем состояние…")
+		send(tr("Restoring previous state…"))
 		e := d.run("test-stop")
 		if e == nil && restore {
 			e = d.run("test-restore")
@@ -213,23 +213,23 @@ func (t trial) compare(ctx context.Context, list []endpoint, base, path string, 
 			e = d.run("test-finish")
 		}
 		if e == nil && d.running() != restore {
-			e = errors.New("состояние процесса изменилось")
+			e = errors.New(tr("Process state changed"))
 		}
 		if e != nil {
-			err = errors.Join(err, fmt.Errorf("ошибка восстановления: %w", e))
+			err = errors.Join(err, fmt.Errorf(tr("Recovery failed: %w"), e))
 			return
 		}
-		fmt.Fprintln(w, "Исходное состояние восстановлено.")
+		fmt.Fprintln(w, tr("Previous state restored."))
 	}()
 	if t.baseline {
-		send("Останавливаем zapret для сравнения…")
+		send(tr("Stopping zapret for baseline…"))
 		if err = d.run("test-stop"); err != nil {
 			return err
 		}
 		if d.running() {
-			return errors.New("не удалось остановить zapret")
+			return errors.New(tr("Could not stop zapret"))
 		}
-		fmt.Fprintln(w, "\nКонтрольный замер без zapret")
+		fmt.Fprintln(w, tr("\nBaseline without zapret"))
 		for obs := range t.probes(ctx, list, payload) {
 			if ctx.Err() != nil {
 				continue
@@ -237,13 +237,13 @@ func (t trial) compare(ctx context.Context, list []endpoint, base, path string, 
 			p.baseline.add(obs.counts)
 			p.done++
 			fmt.Fprintln(w, obs.line)
-			send("Без zapret · контрольный замер")
+			send(tr("Without zapret · baseline"))
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if d.running() {
-			return errors.New("во время контрольного замера запустился zapret")
+			return errors.New(tr("zapret started during the baseline test"))
 		}
 		p.measured = true
 		fmt.Fprintln(w, baselineLabel(p.baseline))
@@ -256,7 +256,7 @@ func (t trial) compare(ctx context.Context, list []endpoint, base, path string, 
 			return ctx.Err()
 		}
 		if strings.ContainsAny(name, "\r\n\"/") {
-			return errors.New("недопустимое имя профиля")
+			return errors.New(tr("Invalid profile name"))
 		}
 		cfg := base + "\nSTRATEGY=\"" + name + "\"\n"
 		if t.dpi {
@@ -268,7 +268,7 @@ func (t trial) compare(ctx context.Context, list []endpoint, base, path string, 
 		p.rows = append(p.rows, result{name: name})
 		r := &p.rows[i]
 		fmt.Fprintf(w, "\n[%d/%d] %s\n", i+1, len(t.profiles), name)
-		send("Запуск · " + name)
+		send(tr("Starting · ") + name)
 		if err = d.run("test-stop"); err != nil {
 			return err
 		}
@@ -277,9 +277,9 @@ func (t trial) compare(ctx context.Context, list []endpoint, base, path string, 
 		}
 		if startErr := d.run("test-start", config); startErr != nil || !d.running() {
 			r.failed = true
-			fmt.Fprintln(w, "Ошибка запуска:", startErr)
+			fmt.Fprintln(w, tr("Start failed:"), startErr)
 			p.done += len(list)
-			send("Пропуск · " + name)
+			send(tr("Skipping · ") + name)
 			continue
 		}
 		for obs := range t.probes(ctx, list, payload) {
@@ -296,37 +296,37 @@ func (t trial) compare(ctx context.Context, list []endpoint, base, path string, 
 		}
 		if !d.running() {
 			r.failed = true
-			fmt.Fprintln(w, "Процесс завершился во время проверки")
+			fmt.Fprintln(w, tr("Process exited during testing"))
 		}
 		if err = w.Flush(); err != nil {
 			return err
 		}
 	}
 	rank(p.rows)
-	fmt.Fprintln(w, "\nРейтинг стратегий:")
+	fmt.Fprintln(w, tr("\nStrategy ranking:"))
 	for _, r := range p.rows {
 		if r.failed {
-			fmt.Fprintln(w, r.name, "— ошибка запуска или остановка процесса")
+			fmt.Fprintln(w, r.name, tr("— failed to start or process exited"))
 			continue
 		}
 		fmt.Fprintf(w, "%s · %d%% · HTTP %d/%d · TLS1.2 %d/%d · TLS1.3 %d/%d · ping %d/%d · BLOCKED %d\n", r.name, r.percent(), r.ok[0], r.total[0], r.ok[1], r.total[1], r.ok[2], r.total[2], r.ok[3], r.total[3], r.blocked)
 		if p.measured {
-			fmt.Fprintf(w, "  Δ без zapret: HTTP %+d · TLS1.2 %+d · TLS1.3 %+d · ping %+d · всего HTTP/TLS %+d\n", r.ok[0]-p.baseline.ok[0], r.ok[1]-p.baseline.ok[1], r.ok[2]-p.baseline.ok[2], r.ok[3]-p.baseline.ok[3], r.score()-p.baseline.score())
+			fmt.Fprintf(w, tr("  Δ vs baseline: HTTP %+d · TLS1.2 %+d · TLS1.3 %+d · ping %+d · total HTTP/TLS %+d\n"), r.ok[0]-p.baseline.ok[0], r.ok[1]-p.baseline.ok[1], r.ok[2]-p.baseline.ok[2], r.ok[3]-p.baseline.ok[3], r.score()-p.baseline.score())
 		}
 	}
 	if len(p.rows) == 0 || p.rows[0].failed {
-		return errors.New("нет завершённых проверок")
+		return errors.New(tr("No completed tests"))
 	}
 	if p.rows[0].score() > 0 {
-		fmt.Fprintln(w, "Лучшая стратегия:", p.rows[0].name)
+		fmt.Fprintln(w, tr("Best strategy:"), p.rows[0].name)
 	} else {
-		fmt.Fprintln(w, "Нет успешных HTTP-проверок.")
+		fmt.Fprintln(w, tr("No successful HTTP checks."))
 	}
 	return nil
 }
 
 func baselineLabel(c counts) string {
-	return fmt.Sprintf("Без zapret: %d/%d HTTP/TLS · ping %d/%d", c.score(), c.total[0]+c.total[1]+c.total[2], c.ok[3], c.total[3])
+	return fmt.Sprintf(tr("Without zapret: %d/%d HTTP/TLS · ping %d/%d"), c.score(), c.total[0]+c.total[1]+c.total[2], c.ok[3], c.total[3])
 }
 
 func (t trial) probes(ctx context.Context, list []endpoint, payload []byte) <-chan observation {

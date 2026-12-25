@@ -15,7 +15,7 @@ fetch() {
   elif command -v wget >/dev/null 2>&1; then
     wget -O "$out" "$url"
   else
-    die "curl or wget is required"
+    die "curl or wget is required" "Требуется curl или wget"
   fi
 }
 
@@ -23,25 +23,25 @@ cmd_ipset() {
   load_config
   local target="$ROOT_DIR/lists/ipset-all.txt"
   local tmp="$target.tmp.$$"
-  log "Downloading ipset-all.txt ..."
+  log "Downloading ipset-all.txt ..." "Скачивание ipset-all.txt…"
   fetch "$IPSET_URL" "$tmp"
   if [[ ! -s "$tmp" ]]; then
     rm -f "$tmp"
-    die "Downloaded ipset is empty"
+    die "Downloaded ipset is empty" "Загруженный IPSet пуст"
   fi
   mv "$tmp" "$target"
-  log "Updated: $target ($(wc -l < "$target") lines)"
+  log "Updated: $target ($(wc -l < "$target") lines)" "Обновлено: $target (строк: $(wc -l < "$target"))"
 }
 
 cmd_hosts() {
   load_config
   local tmp="$STATE_DIR/hosts.remote.$$"
-  log "Downloading hosts ..."
+  log "Downloading hosts ..." "Скачивание hosts…"
   fetch "$HOSTS_URL" "$tmp"
   echo
-  echo "Downloaded hosts saved to: $tmp"
-  echo "Review it and merge into /etc/hosts manually if you need it."
-  echo "The original Windows script does the same (manual merge)."
+  say "Downloaded hosts saved to: $tmp" "Файл hosts сохранён: $tmp"
+  say "Review it and merge into /etc/hosts manually if you need it." "Проверьте файл и при необходимости вручную внесите изменения в /etc/hosts."
+  say "The original Windows script does the same (manual merge)." "Исходный скрипт Windows также предполагает ручное объединение."
 }
 
 cmd_self() {

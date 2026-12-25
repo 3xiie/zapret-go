@@ -8,7 +8,7 @@ cd "$ROOT_DIR"
 cmd_check() {
   load_config
   local nfq path
-  nfq=$(find_nfqws2) || die 'nfqws2 not found'
+  nfq=$(find_nfqws2) || die "nfqws2 not found" "nfqws2 не найден"
   STATE_DIR=$(mktemp -d)
   trap 'rm -rf -- "$STATE_DIR"' EXIT
   RUNTIME_PROFILE=$STATE_DIR/args
@@ -27,7 +27,7 @@ check_one() {
   mapfile -t args < "$RUNTIME_PROFILE"
   if ! "$nfq" --dry-run "--qnum=$QNUM" "${args[@]}" > "$STATE_DIR/check.log" 2>&1; then
     cat "$STATE_DIR/check.log" >&2
-    die "$STRATEGY failed"
+    die "$STRATEGY failed" "Ошибка проверки: $STRATEGY"
   fi
   log "OK: $STRATEGY"
 }
@@ -36,13 +36,13 @@ cmd_start() {
   need_root
   load_config
   if is_running; then
-    log "nfqws2 is already running (pid $(current_pid))"
+    log "nfqws2 is already running (pid $(current_pid))" "nfqws2 уже работает (PID $(current_pid))"
     exit 0
   fi
 
   local nfq
   if ! nfq="$(find_nfqws2)"; then
-    die "nfqws2 binary not found. Build it (see README) or set NFQWS2_BIN in config.env."
+    die "nfqws2 binary not found. Build it (see README) or set NFQWS2_BIN in config.env." "nfqws2 не найден. Соберите его (см. README) или задайте NFQWS2_BIN в config.env."
   fi
 
   build_runtime_args
@@ -84,11 +84,11 @@ cmd_start() {
     "$SCRIPT_DIR/firewall.sh" clear || true
     echo "--- nfqws2 output ---" >&2
     tail -n 60 "$NFQWS2_LOG" >&2 || true
-    die "nfqws2 failed to start (see log above)"
+    die "nfqws2 failed to start (see log above)" "Не удалось запустить nfqws2 (см. журнал выше)"
   fi
 
-  log "started nfqws2 (pid $pid, strategy=$STRATEGY, qnum=$QNUM)"
-  log "log: $NFQWS2_LOG"
+  log "started nfqws2 (pid $pid, strategy=$STRATEGY, qnum=$QNUM)" "Запущен nfqws2 (PID $pid, стратегия=$STRATEGY, очередь=$QNUM)"
+  log "log: $NFQWS2_LOG" "Журнал: $NFQWS2_LOG"
 }
 
 cmd_stop() {
@@ -106,9 +106,9 @@ cmd_stop() {
       kill -9 "$pid" 2>/dev/null || true
     fi
     rm -f "$PID_FILE"
-    log "stopped nfqws2 (pid $pid)"
+    log "stopped nfqws2 (pid $pid)" "Остановлен nfqws2 (PID $pid)"
   else
-    log "nfqws2 is not running"
+    log "nfqws2 is not running" "nfqws2 не запущен"
     rm -f "$PID_FILE"
   fi
   "$SCRIPT_DIR/firewall.sh" clear
@@ -151,23 +151,23 @@ case ${1:-} in
     need_root
     case ${1:-} in test-*) ;; *) lock_project ;; esac
     exec 8<"$SCRIPT_DIR"
-    flock -w 5 8 || die 'Операция управления уже выполняется'
+    flock -w 5 8 || die "A service operation is already in progress" "Операция управления уже выполняется"
     export ZAPRET_DAEMON_LOCKED=1
     if [[ ${1:-} == start || ${1:-} == restart || ${1:-} == reload ]] && [[ -e $backup || -e $inactive ]]; then
-      die 'Незавершённый тест. Выполните sudo ./zapret.sh recover'
+      die "Interrupted test. Run sudo ./zapret.sh recover" "Незавершённый тест. Выполните sudo ./zapret.sh recover"
     fi ;;
 esac
 
 case "${1:-}" in
   test-inactive)
-    if is_running || [[ -e $backup || -e $inactive ]]; then die 'Состояние изменилось'; fi
+    if is_running || [[ -e $backup || -e $inactive ]]; then die "State changed" "Состояние изменилось"; fi
     touch "$inactive" ;;
-  test-stop) [[ -f $backup || -f $inactive ]] || die 'Нет активного теста'; cmd_stop ;;
+  test-stop) [[ -f $backup || -f $inactive ]] || die "No active test" "Нет активного теста"; cmd_stop ;;
   test-finish)
-    if is_running || [[ -e $APPLIED_FW ]]; then die 'Служба не остановлена'; fi
+    if is_running || [[ -e $APPLIED_FW ]]; then die "Service is still running" "Служба не остановлена"; fi
     rm -f "$inactive" ;;
   recover)
-    [[ -f $backup || -f $inactive ]] || die 'Нет прерванных тестов'
+    [[ -f $backup || -f $inactive ]] || die "No interrupted tests" "Нет прерванных тестов"
     cmd_stop
     if [[ -f $backup ]]; then
       export CONFIG_FILE=$backup
@@ -175,22 +175,22 @@ case "${1:-}" in
       rm -f "$backup"
     fi
     rm -f "$inactive"
-    log 'Исходное состояние восстановлено' ;;
+    log "Previous state restored" "Исходное состояние восстановлено" ;;
   test-backup)
     need_root
-    is_running || die 'Process stopped'
-    [[ ! -e $STATE_DIR/pre-test.env ]] || die 'Previous backup exists: .state/pre-test.env'
+    is_running || die "Process stopped" "Процесс остановлен"
+    [[ ! -e $STATE_DIR/pre-test.env ]] || die "Previous backup exists: .state/pre-test.env" "Уже есть резервная копия: .state/pre-test.env"
     install -m 600 "$STATE_DIR/active.env" "$backup.tmp"
     mv "$backup.tmp" "$backup" ;;
   test-restore)
     need_root
     export CONFIG_FILE=$STATE_DIR/pre-test.env
-    [[ -f $CONFIG_FILE ]] || die 'No backup'
-    if is_running; then die 'Process still running'; fi
+    [[ -f $CONFIG_FILE ]] || die "No backup" "Резервная копия отсутствует"
+    if is_running; then die "Process still running" "Процесс ещё работает"; fi
     cmd_start
     rm -f "$CONFIG_FILE" ;;
   test-start)
-    [[ -f $backup || -f $inactive ]] || die 'Нет активного теста'
+    [[ -f $backup || -f $inactive ]] || die "No active test" "Нет активного теста"
     CONFIG_FILE=${2:?}; export CONFIG_FILE; cmd_start ;;
   check)   cmd_check "$@" ;;
   start)   cmd_start ;;

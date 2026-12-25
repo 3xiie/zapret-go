@@ -13,7 +13,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const platformName = "Windows"
 const privilegeHint = "Administrator required"
 const checkLabel = "Check all profiles without starting"
 const elevationMessage = "Open a terminal as Administrator and run zapret.cmd"

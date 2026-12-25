@@ -14,7 +14,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-const platformName = "Linux"
 const privilegeHint = "sudo required"
 const checkLabel = "Check profile without starting"
 

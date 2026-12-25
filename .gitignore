@@ -1,0 +1,22 @@
+/.state/
+/test results/
+/config.env
+/.config-*
+/lists/*-user.txt
+/lists/ipset-all.txt
+/lists/*.backup
+/lists/.entry-*
+/lists/*.tmp.*
+/bin/*
+!/bin/*.bin
+/vendor/
+/tui/tui
+*.log
+*.pid
+*.test
+*.exe
+.env
+.env.*
+__pycache__/
+.idea/
+.vscode/

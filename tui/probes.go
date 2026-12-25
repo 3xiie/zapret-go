@@ -1,0 +1,169 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+	"time"
+)
+
+const suiteURL = "https://hyperion-cs.github.io/dpi-checkers/ru/tcp-16-20/suite.v2.json"
+
+var protocols = []struct {
+	name  string
+	flags []string
+}{
+	{"HTTP", []string{"--http1.1"}}, {"TLS1.2", []string{"--tlsv1.2", "--tls-max", "1.2"}}, {"TLS1.3", []string{"--tlsv1.3", "--tls-max", "1.3"}},
+}
+
+type endpoint struct{ name, address, ping string }
+
+var hostPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$`)
+
+func targets(ctx context.Context, dpi bool) ([]endpoint, error) {
+	var list []endpoint
+	if dpi {
+		type entry struct{ Host string }
+		entries := []entry{{os.Getenv("MONITOR_HOST")}}
+		if entries[0].Host == "" {
+			data, err := exec.CommandContext(ctx, "curl", "-q", "--noproxy", "*", "-fsS", "-m", "5", "--max-filesize", "524288", suiteURL).Output()
+			if err != nil {
+				return nil, fmt.Errorf("список DPI: %w", err)
+			}
+			if err = json.Unmarshal(data, &entries); err != nil {
+				return nil, err
+			}
+		}
+		for _, e := range entries {
+			if !hostPattern.MatchString(e.Host) {
+				return nil, fmt.Errorf("некорректный адрес DPI")
+			}
+			list = append(list, endpoint{e.Host, "https://" + e.Host, ""})
+		}
+	} else {
+		data, err := os.ReadFile("scripts/targets.txt")
+		if err != nil {
+			return nil, err
+		}
+		for i, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			key, v, _ := strings.Cut(line, "=")
+			e := endpoint{name: strings.TrimSpace(key)}
+			v = strings.Trim(strings.TrimSpace(v), `"`)
+			if strings.HasPrefix(v, "PING:") {
+				e.ping = v[5:]
+			} else if u, err := url.Parse(v); err == nil && u.Scheme == "https" {
+				e.address = v
+				e.ping = u.Hostname()
+			}
+			if e.name == "" || !hostPattern.MatchString(e.ping) {
+				return nil, fmt.Errorf("scripts/targets.txt:%d — неверный адрес", i+1)
+			}
+			list = append(list, e)
+		}
+	}
+	if len(list) == 0 {
+		return nil, fmt.Errorf("нет адресов для проверки")
+	}
+	return list, nil
+}
+
+type counts struct {
+	ok, total [4]int
+	blocked   int
+}
+
+func (c counts) score() int { return c.ok[0] + c.ok[1] + c.ok[2] }
+func (c *counts) add(other counts) {
+	for i := range c.ok {
+		c.ok[i] += other.ok[i]
+		c.total[i] += other.total[i]
+	}
+	c.blocked += other.blocked
+}
+func verdict(exit int, out string, dpi bool) string {
+	var code, up, down int
+	var seconds float64
+	n, _ := fmt.Sscan(out, &code, &up, &down, &seconds)
+	switch exit {
+	case 0:
+		if n == 4 && code > 0 {
+			return "OK"
+		}
+	case 2, 4, 35:
+		return "UNSUPPORTED"
+	case 6, 51, 60, 77:
+		return "DNS/SSL"
+	case 28:
+		if dpi && up > 0 && down == 0 && seconds >= 5 {
+			return "LIKELY_BLOCKED"
+		}
+	}
+	return "FAIL"
+}
+
+var pingTime = regexp.MustCompile(`time[=<]([0-9.]+)`)
+
+type observation struct {
+	counts
+	line string
+}
+
+func probe(ctx context.Context, e endpoint, payload []byte) observation {
+	r := observation{line: e.name}
+	dpi := payload != nil
+	if e.address != "" {
+		args := []string{"-q", "--noproxy", "*", "--proto", "=https", "-sS", "-o", "/dev/null", "-w", "%{http_code} %{size_upload} %{size_download} %{time_total}"}
+		if dpi {
+			args = append(args, "-m", "5", "--connect-timeout", "3", "--range", "0-65535", "--data-binary", "@-")
+		} else {
+			args = append(args, "-m", "4", "--connect-timeout", "2", "-I")
+		}
+		for i, p := range protocols {
+			if ctx.Err() != nil {
+				return r
+			}
+			cmd := exec.CommandContext(ctx, "curl", append(append(args, p.flags...), "--", e.address)...)
+			if dpi {
+				cmd.Stdin = bytes.NewReader(payload)
+			}
+			data, _ := cmd.Output()
+			s := verdict(cmd.ProcessState.ExitCode(), string(data), dpi)
+			r.total[i]++
+			if s == "OK" {
+				r.ok[i]++
+			}
+			if s == "LIKELY_BLOCKED" {
+				r.blocked++
+			}
+			r.line += fmt.Sprintf("   %s:%s (%s)", p.name, s, data)
+		}
+	}
+	if e.ping != "" && ctx.Err() == nil {
+		c, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(c, "ping", "-n", "-c1", "-W1", "--", e.ping)
+		cmd.Env = append(os.Environ(), "LC_ALL=C")
+		out, err := cmd.Output()
+		r.total[3]++
+		s := "FAIL"
+		if err == nil {
+			r.ok[3]++
+			s = "OK"
+			if m := pingTime.FindSubmatch(out); m != nil {
+				s = string(m[1]) + " ms"
+			}
+		}
+		r.line += "   ping:" + s
+	}
+	return r
+}

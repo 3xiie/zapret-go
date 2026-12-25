@@ -1,0 +1,16 @@
+[Unit]
+Description=zapret-linux (nfqws2)
+After=network.target nftables.service
+
+[Service]
+Type=forking
+WorkingDirectory=/opt/zapret-linux
+PIDFile=/opt/zapret-linux/.state/nfqws2.pid
+ExecStart=/bin/bash /opt/zapret-linux/zapret.sh start
+ExecStop=/bin/bash /opt/zapret-linux/zapret.sh stop
+ExecStopPost=/bin/bash /opt/zapret-linux/scripts/firewall.sh clear
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -21,7 +21,10 @@ ports() {
 clear_rules() {
   local tool
   case $fw in
-    nftables) nft delete table inet zapret_linux ;;
+    nftables)
+      # After reboot the state file can outlive the table. Add is idempotent;
+      # both commands commit together, including on nft versions without destroy.
+      nft 'add table inet zapret_linux; delete table inet zapret_linux' ;;
     iptables)
       for tool in iptables ip6tables; do
         command -v "$tool" >/dev/null || continue

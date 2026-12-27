@@ -24,14 +24,21 @@ $stage = Join-Path $PSScriptRoot ('.install-' + [guid]::NewGuid())
 Push-Location -LiteralPath $PSScriptRoot
 try {
     [void][IO.Directory]::CreateDirectory($stage)
+    $files = @()
     foreach ($name in $hashes.Keys) {
+        $existing = Join-Path $PSScriptRoot "bin\$name"
+        if ((Test-Path -LiteralPath $existing -PathType Leaf) -and
+            (Get-FileHash -LiteralPath $existing -Algorithm SHA256).Hash -eq $hashes[$name]) {
+            continue
+        }
+        Write-Host "Restoring $name..."
         $file = Join-Path $stage $name
         Invoke-WebRequest -UseBasicParsing -Uri "$base/$name" -OutFile $file
         if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $hashes[$name]) {
             throw "SHA-256 mismatch for $name. Installation aborted."
         }
+        $files += $name
     }
-    $files = @($hashes.Keys)
     if ($sourceBuild) {
         go -C tui build -trimpath -o (Join-Path $stage 'zapret-tui.exe') .
         if ($LASTEXITCODE -ne 0) { throw 'TUI build failed.' }
@@ -51,6 +58,15 @@ try {
         }
         foreach ($name in $files) {
             Move-Item -LiteralPath (Join-Path $stage $name) -Destination "bin\$name" -Force
+        }
+        foreach ($name in $hashes.Keys) {
+            if ((Get-FileHash -LiteralPath "bin\$name" -Algorithm SHA256).Hash -ne $hashes[$name]) {
+                throw "Invalid bin\$name after installation. Check Windows Security protection history."
+            }
+        }
+        & .\bin\winws2.exe --version
+        if ($LASTEXITCODE -ne 0) {
+            throw ('winws2.exe failed to load (0x{0:X8}). Check Windows Security protection history and Application logs.' -f $LASTEXITCODE)
         }
         foreach ($name in 'list-general', 'list-exclude', 'ipset-exclude') {
             $file = "lists\$name-user.txt"

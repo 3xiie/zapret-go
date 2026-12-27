@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image/jpeg"
 	"io"
@@ -295,6 +296,24 @@ func checkDNSHost(host string, clients []*http.Client, images map[string]string)
 	return ip, method
 }
 
+func dnsCLI(action string, ips map[string]string) error {
+	if action == "dns-check" || action == "dns-apply" {
+		fmt.Println(tr("Checking HTTPS · Roblox: Quad9 only"))
+		var report string
+		ips, report = checkDNS()
+		fmt.Print(report)
+		if len(ips) == 0 {
+			return errors.New(tr("No verified addresses; hosts unchanged"))
+		}
+		if action == "dns-check" {
+			return nil
+		}
+	}
+	report, err := editDNSHosts(systemHostsPath(), ips, action == "dns-clear")
+	fmt.Println(report)
+	return err
+}
+
 func checkDNS() (map[string]string, string) {
 	clients := make([]*http.Client, len(dnsProviders))
 	for i, p := range dnsProviders {
@@ -335,7 +354,7 @@ func checkDNS() (map[string]string, string) {
 	}
 	fmt.Fprintln(&report, tr("HEAD checks connectivity only."))
 	if len(selected) > 0 {
-		if old, err := os.ReadFile("/etc/hosts"); err == nil {
+		if old, err := os.ReadFile(systemHostsPath()); err == nil {
 			_, preview := dnsHostsText(string(old), selected, false)
 			report.WriteString(preview)
 		}

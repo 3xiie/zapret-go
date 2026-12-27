@@ -89,7 +89,7 @@ func (m *model) screen() screen {
 		s.items = strings.Split(ansi.Hardwrap(clean(m.document), w-3, true), "\n")
 		s.help = tr("↑↓ scroll   PgUp/PgDn page   Esc back")
 		if len(m.checkedHosts) > 0 {
-			s.help = tr("S save to /etc/hosts (sudo) · Esc back")
+			s.help = tr(saveHostsHelp)
 		}
 		return s
 	}

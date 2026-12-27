@@ -74,16 +74,44 @@ The installer builds `nfqws2` and the terminal interface, creates missing lists 
 
 ### Windows x64 preview
 
-Use Windows 10 or 11 x64, Git for Windows, [Go 1.26+ for amd64](https://go.dev/dl/), PowerShell 5.1+, `curl.exe` and `ping.exe`. In a regular PowerShell window, run:
+On **Windows 10 or 11 x64**, open a regular 64-bit PowerShell window (5.1 or later) and paste the whole block. It installs missing tools with WinGet, updates Go if needed and opens the menu. Approve any installer prompts. If `winget` is missing, install or update **App Installer** in Microsoft Store and reopen PowerShell.
 
 ```powershell
-git clone https://github.com/3xiie/zapret-go.git
-cd zapret-go
-.\install.ps1
-.\zapret.cmd
+& {
+    $ErrorActionPreference = 'Stop'
+    $dir = Join-Path $HOME 'zapret-go'
+    if (Test-Path -LiteralPath $dir) { throw "$dir already exists. See Updating an existing checkout." }
+    Get-Command ping.exe -CommandType Application | Out-Null
+
+    function Install-Tool($id) {
+        winget install --id $id --exact --source winget --architecture x64
+        if ($LASTEXITCODE -ne 0) { throw "WinGet failed: $id" }
+        $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
+                    [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path
+    }
+    function Test-Go {
+        (Get-Command go.exe -ErrorAction SilentlyContinue) -and
+        ((go.exe version) -match '^go version go(\d+\.\d+)\.\d+ windows/amd64$') -and
+        ([version]$Matches[1] -ge [version]'1.26')
+    }
+    if (!(Get-Command git.exe -ErrorAction SilentlyContinue)) { Install-Tool 'Git.Git' }
+    if (!(Get-Command curl.exe -ErrorAction SilentlyContinue)) { Install-Tool 'cURL.cURL' }
+    if (!(Test-Go)) { Install-Tool 'GoLang.Go' }
+    if (!(Test-Go)) { throw 'Check PATH for Go 1.26+ (windows/amd64).' }
+    Get-Command git.exe, curl.exe -CommandType Application | Out-Null
+
+    git.exe clone --branch feature/windows-x64 https://github.com/3xiie/zapret-go.git $dir
+    if ($LASTEXITCODE -ne 0) { throw 'Clone failed.' }
+    Set-Location -LiteralPath $dir
+    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\install.ps1
+    if ($LASTEXITCODE -ne 0) { throw 'Setup failed. Check the error above.' }
+    .\zapret.cmd
+}
 ```
 
-The [installer](install.ps1) verifies SHA-256 hashes for the engine, driver and DLLs, builds the interface and checks the profiles offline.
+The block checks for Windows `ping.exe`, Git, curl and [Go 1.26+ for amd64](https://go.dev/dl/). The [installer](install.ps1) downloads `winws2.exe`, the WinDivert driver and DLLs, verifies their SHA-256 hashes, builds the interface and checks the profiles offline. `RemoteSigned` applies only to the installer session.
+
+To reopen the menu, run `& "$HOME\zapret-go\zapret.cmd"`. If setup failed after cloning, fix the reported error and rerun `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "$HOME\zapret-go\install.ps1"`.
 
 > [!IMPORTANT]
 > Live WinDivert operation and recovery still need testing on Windows hardware. Open an Administrator terminal for live actions. If Windows blocks the driver, review the system logs and keep security protections enabled.

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +15,17 @@ import (
 )
 
 type dnsTestTransport func(*http.Request) (*http.Response, error)
+
+func TestDownloadedIPSet(t *testing.T) {
+	if err := validateIPSet("# hosts\r\n8.8.8.8 # test\r\n2001:db8::/32\n1.1.1.2/24"); err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"# empty", "8.8.8.8\n<html>", "1.1.1.1/33", "fe80::1%eth0"} {
+		if validateIPSet(value) == nil {
+			t.Fatal(value)
+		}
+	}
+}
 
 func (f dnsTestTransport) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
@@ -55,7 +67,7 @@ func TestHostsCheckScreen(t *testing.T) {
 	m := newModel([]setting{{values: []string{"general"}}})
 	m.goTo(diagnostics)
 	m.Update(hostsChecked{map[string]string{"tr.rbxcdn.com": "1.1.1.1"}, "report"})
-	if !strings.Contains(m.screen().help, "/etc/hosts") {
+	if !strings.Contains(m.screen().help, "hosts") {
 		t.Fatal(m.screen())
 	}
 	if _, cmd := m.Update(tea.KeyPressMsg{Code: 's', Text: "s"}); cmd == nil || !m.busy {
@@ -127,6 +139,21 @@ func TestDNSTemporaryRows(t *testing.T) {
 	}
 }
 
+func TestHostsCRLF(t *testing.T) {
+	old := "\ufeff# keep\r\n127.0.0.1 YOUTUBE.COM\r\n"
+	ips := map[string]string{"youtube.com": "1.1.1.1", "www.youtube.com": "8.8.8.8"}
+	got, _ := dnsHostsText(old, ips, false)
+	if got != old+"8.8.8.8 www.youtube.com"+dnsTag+"\r\n" {
+		t.Fatalf("%q", got)
+	}
+	if again, _ := dnsHostsText(got, ips, false); again != got {
+		t.Fatal(again)
+	}
+	if cleared, _ := dnsHostsText(got, nil, true); cleared != old {
+		t.Fatal(cleared)
+	}
+}
+
 func TestDNSHosts(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hosts")
 	old := "# mine\n127.0.0.1 localhost YOUTUBE.COM. # alias\n1.2.3.4 other.example\n"
@@ -164,7 +191,19 @@ func TestDNSHosts(t *testing.T) {
 	if got := apply(nil, true); got != old {
 		t.Fatal(got)
 	}
+	if err := os.Link(path, path+".hard"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := editDNSHosts(path, ips, false); err == nil {
+		t.Fatal("accepted hard link")
+	}
+	if err := os.Remove(path + ".hard"); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink(path, path+".link"); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skip(err)
+		}
 		t.Fatal(err)
 	}
 	if _, err := editDNSHosts(path+".link", ips, false); err == nil {

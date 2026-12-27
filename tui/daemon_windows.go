@@ -30,7 +30,7 @@ type winIdentity struct {
 	Created int64
 }
 
-func inspectWinProcess(h windows.Handle) (winIdentity, error) {
+func inspectWinProcess(h windows.Handle, root string) (winIdentity, error) {
 	pid, err := windows.GetProcessId(h)
 	if err != nil {
 		return winIdentity{}, err
@@ -44,7 +44,7 @@ func inspectWinProcess(h windows.Handle) (winIdentity, error) {
 	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &n); err != nil {
 		return winIdentity{}, err
 	}
-	want, err := filepath.Abs(winExe)
+	want, err := filepath.Abs(filepath.Join(root, winExe))
 	if err != nil {
 		return winIdentity{}, err
 	}
@@ -55,9 +55,9 @@ func inspectWinProcess(h windows.Handle) (winIdentity, error) {
 }
 
 // A stale PID may have been reused. Keep the verified handle open through termination.
-func openWinProcess(access uint32) (windows.Handle, winIdentity, error) {
+func openWinProcess(root string, access uint32) (windows.Handle, winIdentity, error) {
 	var id winIdentity
-	data, err := os.ReadFile(winPID)
+	data, err := os.ReadFile(filepath.Join(root, winPID))
 	if os.IsNotExist(err) {
 		return 0, id, nil
 	}
@@ -65,7 +65,7 @@ func openWinProcess(access uint32) (windows.Handle, winIdentity, error) {
 		return 0, id, err
 	}
 	if json.Unmarshal(data, &id) != nil || id.PID == 0 || id.Created <= 0 {
-		return 0, id, fmt.Errorf(tr("Corrupt file: %s"), winPID)
+		return 0, winIdentity{}, fmt.Errorf(tr("Corrupt file: %s"), winPID)
 	}
 	h, err := windows.OpenProcess(access|windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, id.PID)
 	if err == windows.ERROR_INVALID_PARAMETER {
@@ -77,7 +77,7 @@ func openWinProcess(access uint32) (windows.Handle, winIdentity, error) {
 	status, err := windows.WaitForSingleObject(h, 0)
 	if err == nil && status == uint32(windows.WAIT_TIMEOUT) {
 		var actual winIdentity
-		actual, err = inspectWinProcess(h)
+		actual, err = inspectWinProcess(h, root)
 		if err == nil && actual == id {
 			return h, id, nil
 		}
@@ -90,21 +90,38 @@ func openWinProcess(access uint32) (windows.Handle, winIdentity, error) {
 }
 
 func (localDaemon) running() bool {
-	h, _, _ := openWinProcess(0)
-	if h == 0 {
-		return false
-	}
-	windows.CloseHandle(h)
-	return true
+	return processInfo() != ""
 }
 
-func processInfo() string {
-	h, id, _ := openWinProcess(0)
+func winProcessInfo(root string) string {
+	h, id, _ := openWinProcess(root, 0)
 	if h == 0 {
 		return ""
 	}
 	windows.CloseHandle(h)
 	return fmt.Sprintf("PID %d · %s", id.PID, time.Since(time.Unix(0, id.Created)).Round(time.Second))
+}
+
+func installedProcessInfo() string {
+	dir, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
+	if err != nil {
+		return ""
+	}
+	root := filepath.Join(dir, "zapret-go")
+	if cwd, err := os.Getwd(); err != nil || strings.EqualFold(cwd, root) {
+		return ""
+	}
+	if info := winProcessInfo(root); info != "" {
+		return "zapret-go · " + info + " · " + root
+	}
+	return ""
+}
+
+func processInfo() string {
+	if info := winProcessInfo(""); info != "" {
+		return info
+	}
+	return installedProcessInfo()
 }
 
 func rejectForeignWinws(allowed uint32) error {
@@ -208,7 +225,7 @@ func startWinProcess(config string) error {
 }
 
 func registerWinProcess(h windows.Handle) error {
-	id, err := inspectWinProcess(h)
+	id, err := inspectWinProcess(h, "")
 	if err != nil {
 		return err
 	}
@@ -286,7 +303,12 @@ func (localDaemon) run(args ...string) error {
 			inactive = true
 		}
 	}
-	h, id, err := openWinProcess(windows.PROCESS_TERMINATE)
+	h, id, err := openWinProcess("", windows.PROCESS_TERMINATE)
+	// After a reboot the saved PID may already belong to another program.
+	// Only start fresh if there is no engine, and never terminate a reused PID.
+	if err != nil && args[0] == "start" && id.PID != 0 && id.Created > 0 && rejectForeignWinws(0) == nil {
+		err = nil
+	}
 	if err != nil {
 		return err
 	}

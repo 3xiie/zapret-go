@@ -16,6 +16,27 @@ var userLists = []struct{ title, path string }{
 }
 var domainLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
+func validateIPSet(data string) error {
+	entries := 0
+	for i, line := range strings.Split(data, "\n") {
+		value, _, _ := strings.Cut(line, "#")
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		if _, err := netip.ParsePrefix(value); err != nil {
+			if addr, err := netip.ParseAddr(value); err != nil || addr.Zone() != "" {
+				return fmt.Errorf(tr("Invalid IPSet line %d"), i+1)
+			}
+		}
+		entries++
+	}
+	if entries == 0 {
+		return errors.New(tr("Received an empty list"))
+	}
+	return nil
+}
+
 func normalizeEntry(text string, ip bool) (string, error) {
 	text = strings.TrimSpace(text)
 	if ip {

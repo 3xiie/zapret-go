@@ -44,22 +44,10 @@ func platformCLI() (bool, error) {
 		if err != nil || len(data) > 16384 || json.Unmarshal(data, &ips) != nil {
 			return true, errors.New(tr("Invalid hosts entry"))
 		}
-	} else if action != "dns-clear" {
-		fmt.Println(tr("Checking HTTPS · Roblox: Quad9 only"))
-		var report string
-		ips, report = checkDNS()
-		fmt.Print(report)
-		if len(ips) == 0 {
-			return true, errors.New(tr("No verified addresses; hosts unchanged"))
-		}
-		if action == "dns-check" {
-			return true, nil
-		}
 	}
-	report, err := editDNSHosts("/etc/hosts", ips, action == "dns-clear")
-	fmt.Println(report)
-	return true, err
+	return true, dnsCLI(action, ips)
 }
+
 const serviceState = "/opt/zapret-linux/.state"
 
 func (localDaemon) running() bool {
@@ -174,12 +162,6 @@ func preflight(ctx context.Context, d controller) error {
 	return nil
 }
 func (m *model) platformCommand(name string) tea.Cmd {
-	if name == "dns-check" {
-		return tea.Batch(m.spin.Tick, func() tea.Msg {
-			ips, report := checkDNS()
-			return hostsChecked{ips, report}
-		})
-	}
 	if name == "start" || name == "stop" || name == "restart" || name == "recover" || name == "dns-save" || name == "dns-clear" {
 		args := []string{"./zapret.sh", name}
 		if name == "dns-save" {

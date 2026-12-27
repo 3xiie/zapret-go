@@ -17,6 +17,11 @@ const privilegeHint = "Administrator required"
 const checkLabel = "Check all profiles without starting"
 const elevationMessage = "Open a terminal as Administrator and run zapret.cmd"
 
+func init() {
+	russian[stopInstalledHint] = `Сначала остановите установленную копию: "%ProgramFiles%\zapret-go\zapret.cmd" stop`
+	commands = append(commands, diagnostic{"dns-check", "HOSTS: Check services"}, diagnostic{"dns-clear", "HOSTS: Remove zapret-go entries (Administrator)"})
+}
+
 func engineLabel() string { return "winws2 · WinDivert" }
 
 func lockProject() (*os.File, error) {
@@ -51,8 +56,13 @@ func preflight(_ context.Context, _ controller) error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		return errors.New(tr(elevationMessage))
 	}
+	if installedProcessInfo() != "" {
+		return errors.New(tr(stopInstalledHint))
+	}
 	return checkRuntime()
 }
+
+const stopInstalledHint = `Stop the installed copy first: "%ProgramFiles%\zapret-go\zapret.cmd" stop`
 
 func checkRuntime() error {
 	for _, name := range []string{"winws2.exe", "cygwin1.dll", "WinDivert.dll", "WinDivert64.sys"} {
@@ -77,7 +87,20 @@ func platformCLI() (bool, error) {
 	if len(os.Args) < 2 || os.Args[1] == "test" || os.Args[1] == "tui" {
 		return false, nil
 	}
-	result := windowsCommand(os.Args[1])
+	name := os.Args[1]
+	switch name {
+	case "dns-check", "dns-apply", "dns-clear", "autostart":
+		if len(os.Args) != 2 {
+			return true, fmt.Errorf(tr("Unknown command: %s"), strings.Join(os.Args[1:], " "))
+		}
+		if name != "dns-check" && !windows.GetCurrentProcessToken().IsElevated() {
+			return true, errors.New(tr(elevationMessage))
+		}
+		if name != "autostart" {
+			return true, dnsCLI(name, nil)
+		}
+	}
+	result := windowsCommand(name)
 	if result.body != "" {
 		fmt.Println(result.body)
 	}
@@ -85,6 +108,16 @@ func platformCLI() (bool, error) {
 }
 
 func (m *model) platformCommand(name string) tea.Cmd {
+	if name == "dns-save" || name == "dns-clear" {
+		ips := m.checkedHosts
+		return tea.Batch(m.spin.Tick, func() tea.Msg {
+			if !windows.GetCurrentProcessToken().IsElevated() {
+				return output{err: errors.New(tr(elevationMessage))}
+			}
+			body, err := editDNSHosts(systemHostsPath(), ips, name == "dns-clear")
+			return output{body, err}
+		})
+	}
 	return tea.Batch(m.spin.Tick, func() tea.Msg { return windowsCommand(name) })
 }
 
@@ -92,8 +125,8 @@ func windowsCommand(name string) output {
 	d := localDaemon{}
 	if name == "status" || name == "diag" {
 		state := tr("stopped")
-		if d.running() {
-			state = tr("running · ") + processInfo()
+		if info := processInfo(); info != "" {
+			state = tr("running · ") + info
 		}
 		text := engineLabel() + " · " + state
 		if name == "status" {
@@ -115,6 +148,17 @@ func windowsCommand(name string) output {
 	}
 	defer lock.Close()
 	switch name {
+	case "autostart":
+		if !windows.GetCurrentProcessToken().IsElevated() {
+			return output{err: errors.New(tr(elevationMessage))}
+		}
+		dir, err := windows.GetSystemDirectory()
+		if err != nil {
+			return output{err: err}
+		}
+		cmd := exec.Command(filepath.Join(dir, `WindowsPowerShell\v1.0\powershell.exe`), "-NoProfile", "-NonInteractive", "-File", `scripts\autostart.ps1`)
+		data, err := cmd.CombinedOutput()
+		return output{string(data), err}
 	case "check":
 		if err := checkRuntime(); err != nil {
 			return output{err: err}
@@ -126,6 +170,9 @@ func windowsCommand(name string) output {
 	case "ipset", "hosts":
 		return windowsUpdate(name)
 	case "start", "stop", "restart", "recover":
+		if installedProcessInfo() != "" {
+			return output{err: errors.New(tr(stopInstalledHint))}
+		}
 		if !windows.GetCurrentProcessToken().IsElevated() {
 			return output{err: errors.New(tr(elevationMessage))}
 		}
@@ -162,6 +209,15 @@ func windowsUpdate(name string) output {
 	}
 	if info.Size() == 0 {
 		return output{err: errors.New(tr("Received an empty list"))}
+	}
+	if name == "ipset" {
+		data, err := os.ReadFile(tmp.Name())
+		if err != nil {
+			return output{err: err}
+		}
+		if err = validateIPSet(string(data)); err != nil {
+			return output{err: err}
+		}
 	}
 	if err = os.Rename(tmp.Name(), target); err != nil {
 		return output{err: err}

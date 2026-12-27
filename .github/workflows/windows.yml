@@ -23,6 +23,8 @@ jobs:
           Set-Content lists\list-general-user.txt 'example.org' -Encoding Ascii
           .\install.ps1
           if ((Get-Content lists\list-general-user.txt) -ne 'example.org') { throw 'User list changed' }
+          .\scripts\autostart.ps1 -ValidateOnly
+          if (Test-Path "$env:ProgramFiles\zapret-go") { throw 'Autostart validation left files behind' }
       - name: Check launcher from outside the project root
         shell: cmd
         working-directory: tui

@@ -150,6 +150,12 @@ func (m *model) command(name string) tea.Cmd {
 	m.busy = true
 	m.caption = tr(name)
 	m.notice = tr("Running · ") + tr(name)
+	if name == "dns-check" {
+		return tea.Batch(m.spin.Tick, func() tea.Msg {
+			ips, report := checkDNS()
+			return hostsChecked{ips, report}
+		})
+	}
 	return m.platformCommand(name)
 }
 func (m *model) open(title, text string) {

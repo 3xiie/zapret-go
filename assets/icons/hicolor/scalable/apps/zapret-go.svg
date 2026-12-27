@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>zapret-go — свободный доступ к сети</title>
+  <defs>
+    <linearGradient id="sea" x2="0" y2="1">
+      <stop stop-color="#16cbbb"/>
+      <stop offset=".5" stop-color="#00889e"/>
+      <stop offset="1" stop-color="#063570"/>
+    </linearGradient>
+    <radialGradient id="sky" cx=".23" cy="0" r=".85">
+      <stop stop-color="#87ffdc" stop-opacity=".78"/>
+      <stop offset="1" stop-color="#66d9d0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ceramic" x2=".25" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".6" stop-color="#f3ffff"/>
+      <stop offset="1" stop-color="#c1f5fb"/>
+    </linearGradient>
+    <linearGradient id="shackle" x2="0" y2="1">
+      <stop stop-color="white"/>
+      <stop offset=".72" stop-color="#e0fffc"/>
+      <stop offset="1" stop-color="#66c8d2"/>
+    </linearGradient>
+    <path id="tile" d="M320 0H704C827 0 871 13 919 45Q955 69 979 105C1011 153 1024 197 1024 320V704C1024 827 1011 871 979 919Q955 955 919 979C871 1011 827 1024 704 1024H320C197 1024 153 1011 105 979Q69 955 45 919C13 871 0 827 0 704V320C0 197 13 153 45 105Q69 69 105 45C153 13 197 0 320 0Z"/>
+    <path id="lock" fill-rule="evenodd" d="M348 440H676Q804 440 804 568V716Q804 844 676 844H348Q220 844 220 716V568Q220 440 348 440Z
+      M327 578Q512 431 697 578A30 30 0 0 1 659 625Q512 508 365 625A30 30 0 0 1 327 578Z
+      M400 665Q512 575 624 665A29 29 0 0 1 587 710Q512 650 437 710A29 29 0 0 1 400 665Z
+      M551 756A39 39 0 1 1 473 756A39 39 0 1 1 551 756Z"/>
+  </defs>
+  <use xlink:href="#tile" fill="url(#sea)"/>
+  <use xlink:href="#tile" fill="url(#sky)"/>
+  <g transform="translate(0 22)">
+  <path d="M340 480V327A172 172 0 0 1 678 282" fill="none" stroke="url(#shackle)" stroke-width="94" stroke-linecap="round"/>
+  <use xlink:href="#lock" y="10" fill="#053a65" opacity=".32"/>
+  <use xlink:href="#lock" fill="url(#ceramic)"/>
+  </g>
+</svg>

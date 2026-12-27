@@ -1,11 +1,9 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"slices"
@@ -35,7 +33,10 @@ const (
 )
 
 var sections = []string{"Overview", "Strategies", "Testing", "History", "Settings", "Diagnostics", "Lists"}
-var commands = []string{"check", "diag", "ipset", "hosts"}
+
+type diagnostic struct{ command, label string }
+
+var commands = []diagnostic{{"check", checkLabel}, {"diag", "System diagnostics"}, {"ipset", "Update IPSet list"}, {"hosts", "Download hosts for review"}}
 
 type pulse time.Time
 type authorized struct{ err error }
@@ -44,13 +45,20 @@ type output struct {
 	err  error
 }
 type complete struct{ err error }
+type hostsChecked struct {
+	ips    map[string]string
+	report string
+}
 type model struct {
+	checkedHosts                         map[string]string
+	detail                               *result
 	editor                               *listEditor
 	compare, recoverable                 bool
 	rows                                 []setting
 	w, h, page, pos, stage               int
 	selected                             []bool
-	dpi, dirty, active, busy             bool
+	testMode                             testMode
+	dirty, active, busy                  bool
 	notice, document, caption, rangeText string
 	editing                              bool
 	reports                              []string
@@ -72,6 +80,8 @@ func newModel(rows []setting) *model {
 	return m
 }
 func (m *model) goTo(page int) {
+	m.checkedHosts = nil
+	m.detail = nil
 	m.editor = nil
 	m.page = page
 	m.pos = 0
@@ -140,23 +150,11 @@ func (m *model) command(name string) tea.Cmd {
 	m.busy = true
 	m.caption = tr(name)
 	m.notice = tr("Running · ") + tr(name)
-	if name == "start" || name == "stop" || name == "restart" || name == "recover" {
-		args := []string{"./zapret.sh", name}
-		if os.Geteuid() != 0 {
-			args = append([]string{"sudo"}, args...)
-		}
-		c := exec.Command(args[0], args[1:]...)
-		var buf bytes.Buffer
-		c.Stdout = &buf
-		c.Stderr = &buf
-		return tea.ExecProcess(c, func(err error) tea.Msg { return output{buf.String(), err} })
-	}
-	return tea.Batch(m.spin.Tick, func() tea.Msg {
-		out, err := exec.Command("./zapret.sh", name).CombinedOutput()
-		return output{string(out), err}
-	})
+	return m.platformCommand(name)
 }
 func (m *model) open(title, text string) {
+	m.checkedHosts = nil
+	m.detail = nil
 	m.caption = title
 	m.document = strings.TrimSpace(text)
 	if m.document == "" {
@@ -186,13 +184,20 @@ func (m *model) start() tea.Cmd {
 	m.started = time.Now()
 	m.progress = progress{phase: tr("Preparing tests…")}
 	m.notice = ""
-	t := trial{profiles: m.picks(), dpi: m.dpi, baseline: m.compare, daemon: localDaemon{}, measure: probe, notify: func(p progress) {
+	t := trial{profiles: m.picks(), mode: m.testMode, baseline: m.compare, daemon: localDaemon{}, measure: probe, notify: func(p progress) {
 		select {
 		case events <- p:
 		case <-ctx.Done():
 		}
 	}}
-	go func() { defer close(stopped); err := t.run(ctx); events <- complete{err} }()
+	go func() {
+		defer close(stopped)
+		err := t.run(ctx)
+		select {
+		case events <- complete{err}:
+		case <-ctx.Done():
+		}
+	}()
 	return tea.Batch(m.spin.Tick, waitForEvent(events))
 }
 func (m *model) ask() {
@@ -261,7 +266,7 @@ func (m *model) activate(k string) tea.Cmd {
 		m.dirty = true
 		m.notice = tr("Modified · s to save")
 	case diagnostics:
-		return m.command(commands[m.pos])
+		return m.command(commands[m.pos].command)
 	case history:
 		if m.pos < len(m.reports) {
 			m.report(m.reports[m.pos])
@@ -271,7 +276,11 @@ func (m *model) activate(k string) tea.Cmd {
 		case setup:
 			switch m.pos {
 			case 0:
-				m.dpi = !m.dpi
+				if k == "left" {
+					m.testMode = (m.testMode + 2) % 3
+				} else {
+					m.testMode = (m.testMode + 1) % 3
+				}
 			case 1:
 				m.ask()
 			case 2:
@@ -290,13 +299,18 @@ func (m *model) activate(k string) tea.Cmd {
 				m.stage = setup
 				return nil
 			}
-			if os.Geteuid() == 0 {
-				return m.start()
-			}
-			m.busy = true
-			return tea.ExecProcess(exec.Command("sudo", "-v"), func(err error) tea.Msg { return authorized{err} })
+			return m.authorize()
 		case finished:
-			if m.path != "" {
+			if m.detail != nil {
+				return nil
+			}
+			if m.detail == nil && m.pos < len(m.progress.rows) {
+				detail := m.progress.rows[m.pos]
+				m.detail = &detail
+				m.pos = 0
+				return nil
+			}
+			if m.detail == nil && m.path != "" {
 				m.report(m.path)
 			} else {
 				m.stage = setup
@@ -328,6 +342,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.spin, cmd = m.spin.Update(v)
 			return m, cmd
 		}
+	case hostsChecked:
+		m.busy = false
+		m.open(tr("HOSTS: Check services"), v.report)
+		m.checkedHosts = v.ips
 	case output:
 		m.recoverable = recoveryAvailable()
 		m.busy = false
@@ -339,7 +357,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case authorized:
 		m.busy = false
 		if v.err != nil {
-			m.notice = tr("sudo authorization failed")
+			m.notice = v.err.Error()
 			m.stage = setup
 		} else {
 			return m, m.start()
@@ -452,7 +470,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if k == "esc" {
 		if m.document != "" {
+			m.checkedHosts = nil
 			m.document = ""
+			m.pos = 0
+		} else if m.detail != nil {
+			m.detail = nil
 			m.pos = 0
 		} else if m.page == tests && m.stage != setup {
 			m.stage = setup
@@ -493,6 +515,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	m.pos = max(0, min(n-1, m.pos))
 	if m.document != "" {
+		if k == "s" && len(m.checkedHosts) > 0 {
+			return m, m.command("dns-save")
+		}
 		m.pos = min(m.pos, max(0, n-m.capacity(s)))
 		return m, nil
 	}
@@ -534,7 +559,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 func run() error {
-	loadLanguage()
+	if handled, err := platformCLI(); handled || err != nil {
+		return err
+	}
 	rows, err := settings()
 	if err != nil {
 		return err

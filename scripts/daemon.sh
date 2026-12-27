@@ -11,6 +11,13 @@ cmd_check() {
   nfq=$(find_nfqws2) || die "nfqws2 not found" "nfqws2 не найден"
   STATE_DIR=$(mktemp -d)
   trap 'rm -rf -- "$STATE_DIR"' EXIT
+  local -a check_user=()
+  if (( EUID == 0 )); then
+    # nfqws2 reopens the IPSet after dropping privileges, even in dry-run.
+    chgrp "$(id -g nobody)" "$STATE_DIR"
+    chmod 710 "$STATE_DIR"
+    check_user=(--user=nobody)
+  fi
   RUNTIME_PROFILE=$STATE_DIR/args
   if [[ ${2:-} == all ]]; then
     for path in profiles/*.conf; do
@@ -24,8 +31,12 @@ cmd_check() {
 
 check_one() {
   build_runtime_args
+  if (( EUID == 0 )); then
+    chgrp --reference="$STATE_DIR" "$STATE_DIR/ipset.runtime.txt"
+    chmod 640 "$STATE_DIR/ipset.runtime.txt"
+  fi
   mapfile -t args < "$RUNTIME_PROFILE"
-  if ! "$nfq" --dry-run "--qnum=$QNUM" "${args[@]}" > "$STATE_DIR/check.log" 2>&1; then
+  if ! "$nfq" --dry-run "${check_user[@]}" "--qnum=$QNUM" "${args[@]}" > "$STATE_DIR/check.log" 2>&1; then
     cat "$STATE_DIR/check.log" >&2
     die "$STRATEGY failed" "Ошибка проверки: $STRATEGY"
   fi
@@ -34,7 +45,12 @@ check_one() {
 
 cmd_start() {
   need_root
+  check_system_service
   load_config
+  adopt_legacy_process || true
+  if unverified_process || unmatched_process; then
+    die "PID identity is missing; remove the stale marker after checking the process" "Отсутствует идентификатор PID; проверьте процесс и удалите устаревший marker"
+  fi
   if is_running; then
     log "nfqws2 is already running (pid $(current_pid))" "nfqws2 уже работает (PID $(current_pid))"
     exit 0
@@ -76,11 +92,16 @@ cmd_start() {
   nohup "${cmd[@]}" 8<&- 9<&- </dev/null >>"$NFQWS2_LOG" 2>&1 &
   local pid=$!
   echo "$pid" > "$PID_FILE"
+  local start
+  start=$(awk '{print $22}' "/proc/$pid/stat" 2>/dev/null || true)
+  [[ $start =~ ^[0-9]+$ ]] || { kill "$pid" 2>/dev/null || true; rm -f "$PID_FILE"; "$SCRIPT_DIR/firewall.sh" clear || true; die "Could not identify nfqws2 process" "Не удалось проверить процесс nfqws2"; }
+  echo "$start" > "$START_FILE"
 
   # Small health check
   sleep 0.3
   if ! kill -0 "$pid" 2>/dev/null; then
     rm -f "$PID_FILE"
+    rm -f "$START_FILE"
     "$SCRIPT_DIR/firewall.sh" clear || true
     echo "--- nfqws2 output ---" >&2
     tail -n 60 "$NFQWS2_LOG" >&2 || true
@@ -91,9 +112,19 @@ cmd_start() {
   log "log: $NFQWS2_LOG" "Журнал: $NFQWS2_LOG"
 }
 
+check_system_service() {
+  if [[ $ROOT_DIR != /opt/zapret-linux && -f /etc/systemd/system/zapret-linux.service ]] && systemctl is-active --quiet zapret-linux.service; then
+    die 'Stop the system service first: sudo systemctl stop zapret-linux' 'Сначала остановите системную службу: sudo systemctl stop zapret-linux'
+  fi
+}
+
 cmd_stop() {
   need_root
-  load_config
+  check_system_service
+  adopt_legacy_process || true
+  if unverified_process || unmatched_process; then
+    die "PID identity is missing; refuse to stop an unknown process" "Отсутствует идентификатор PID; неизвестный процесс не остановлен"
+  fi
   if is_running; then
     local pid
     pid="$(current_pid)"
@@ -106,10 +137,12 @@ cmd_stop() {
       kill -9 "$pid" 2>/dev/null || true
     fi
     rm -f "$PID_FILE"
+    rm -f "$START_FILE"
     log "stopped nfqws2 (pid $pid)" "Остановлен nfqws2 (PID $pid)"
   else
     log "nfqws2 is not running" "nfqws2 не запущен"
     rm -f "$PID_FILE"
+    rm -f "$START_FILE"
   fi
   "$SCRIPT_DIR/firewall.sh" clear
 }
@@ -120,7 +153,14 @@ cmd_restart() {
 }
 
 cmd_status() {
+  local service=/opt/zapret-linux/.state
+  if [[ $ROOT_DIR != /opt/zapret-linux ]] && PID_FILE=$service/nfqws2.pid START_FILE=$service/nfqws2.start is_running; then
+    echo "running (pid $(<"$service/nfqws2.pid"), systemd: zapret-linux.service)"
+    echo "log: $service/nfqws2.out.log"
+    return
+  fi
   load_config
+  adopt_legacy_process || true
   if is_running; then
     echo "running (pid $(current_pid))"
     echo "strategy: $STRATEGY"

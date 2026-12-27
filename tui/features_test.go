@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -92,7 +93,11 @@ func TestProjectLockAndCrashMarker(t *testing.T) {
 	if recoveryAvailable() {
 		t.Fatal("live test")
 	}
-	if err := exec.Command("flock", "-n", ".", "true").Run(); err == nil {
+	if second, err := lockProject(); err == nil {
+		second.Close()
+		t.Fatal("second project lock succeeded")
+	}
+	if runtime.GOOS == "linux" && exec.Command("flock", "-n", ".", "true").Run() == nil {
 		t.Fatal("shell did not respect lock")
 	}
 	lock.Close()

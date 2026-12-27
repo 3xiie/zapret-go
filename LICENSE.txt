@@ -38,9 +38,13 @@ SOFTWARE.
 Separately licensed components
 ==============================
 
-Other dependencies retain their own licenses. The Windows installer
-downloads WinDivert separately. You may use WinDivert under either the
+Other dependencies retain their own licenses. The Windows archive includes
+Cygwin 3.4.10 (cygwin1.dll), licensed under the GNU Lesser General Public
+License, version 3 or later. See LICENSE-Windows.txt for the license texts.
+Source: https://cygwin.com/git/?p=newlib-cygwin.git;a=shortlog;h=refs/tags/cygwin-3.4.10
+
+You may use the bundled WinDivert driver and DLL under either the
 GNU Lesser General Public License, version 3, or the GNU General Public
 License, version 2.
 
-WinDivert source and license terms: https://github.com/basil00/WinDivert
+WinDivert source and license terms: https://github.com/basil00/WinDivert/tree/v2.2.2

@@ -16,6 +16,9 @@ for list in list-general list-exclude ipset-exclude; do touch "$root/lists/$list
 cp "$root/lists/ipset-default.txt" "$root/lists/ipset-all.txt"
 cp zapret.cmd zapret-go.bat install.ps1 "$root/"
 cp scripts/autostart.ps1 "$root/scripts/"
+curl -q -fsSL --proto '=https' --retry 2 -o "$root/LICENSE-Windows.txt" \
+  https://raw.githubusercontent.com/basil00/WinDivert/v2.2.2/LICENSE
+(cd "$root" && echo '14a0cb5214d536e4fdae6aa3f5696f981eeda106cd026e9794bba489ee79d628  LICENSE-Windows.txt' | sha256sum -c -)
 # Use the same pinned revision and checksums as the Windows repair installer.
 revision=$(awk -F"'" '/^\$revision = / {print $2}' install.ps1)
 [[ $revision =~ ^[0-9a-f]{40}$ ]]
@@ -30,7 +33,7 @@ done
 CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go -C tui build -buildvcs=false -trimpath -o "$root/bin/zapret-tui.exe" .
 (cd "$tmp" && bsdtar --format zip -cf "$out/zapret-go-windows-x64.zip" zapret-go)
 for name in "${runtime[@]}"; do rm "$root/bin/$name"; done
-rm "$root"/{zapret.cmd,zapret-go.bat,install.ps1,scripts/autostart.ps1,bin/zapret-tui.exe}
+rm "$root"/{LICENSE-Windows.txt,zapret.cmd,zapret-go.bat,install.ps1,scripts/autostart.ps1,bin/zapret-tui.exe}
 cp zapret.sh "$root/"
 cp scripts/{daemon,autostart,diag,firewall,lib,update}.sh "$root/scripts/"
 cp -r .service "$root/"

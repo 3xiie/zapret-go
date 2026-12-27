@@ -11,7 +11,7 @@ dest=$PWD/zapret-go
 tmp=$(mktemp -d "$PWD/.zapret-install.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 cd "$tmp"
-url=https://github.com/3xiie/zapret-go/releases/download/v0.1.0/zapret-go-linux-x64.tar.gz
+url=https://github.com/3xiie/zapret-go/releases/download/v0.1.1/zapret-go-linux-x64.tar.gz
 curl -q -fsSL --proto '=https' --retry 2 -o linux.tar.gz "$url"
 echo '979ff4430933eef1193832aa0b98397f74e6620fe32bf192fa518a4a7caedc18  linux.tar.gz' | sha256sum -c -
 tar -xzf linux.tar.gz

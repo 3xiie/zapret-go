@@ -16,14 +16,14 @@ Start with two profiles and a baseline run with zapret stopped. The report shows
 
 ## Installation
 
-Install [v0.1.0](https://github.com/3xiie/zapret-go/releases/tag/v0.1.0) as a regular user in an empty folder. Choose the command for your system. You do not need Git, Go or a compiler.
+Install [v0.1.1](https://github.com/3xiie/zapret-go/releases/tag/v0.1.1) as a regular user in an empty folder. Choose the command for your system. You do not need Git, Go or a compiler.
 
 ### Linux
 
 Use **Bash** on Linux x64 with glibc 2.38+ and NFQUEUE. Check the [runtime packages](#linux-runtime-packages) if a dependency is missing.
 
 ```bash
-curl -q -fsSLO https://raw.githubusercontent.com/3xiie/zapret-go/v0.1.0/get-zapret.sh && bash ./get-zapret.sh
+curl -q -fsSLO https://raw.githubusercontent.com/3xiie/zapret-go/v0.1.1/get-zapret.sh && bash ./get-zapret.sh
 ```
 
 ### Windows x64
@@ -31,7 +31,7 @@ curl -q -fsSLO https://raw.githubusercontent.com/3xiie/zapret-go/v0.1.0/get-zapr
 Use **64-bit PowerShell 5.1 or later** on Windows 10 or 11 with `curl.exe` and `ping.exe`.
 
 ```powershell
-curl.exe -q -fsSLO https://raw.githubusercontent.com/3xiie/zapret-go/v0.1.0/get-zapret.ps1; if ($LASTEXITCODE -eq 0) { .\get-zapret.ps1 }
+curl.exe -q -fsSLO https://raw.githubusercontent.com/3xiie/zapret-go/v0.1.1/get-zapret.ps1; if ($LASTEXITCODE -eq 0) { .\get-zapret.ps1 }
 ```
 
 ### First launch
@@ -80,8 +80,10 @@ sudo pacman -S --needed curl python \
 
 ### Manual installation
 
-- **Linux:** extract the [Linux x64 archive](https://github.com/3xiie/zapret-go/releases/download/v0.1.0/zapret-go-linux-x64.tar.gz) and run `./zapret-go/zapret.sh check all`. For older glibc versions, [build from source](#building-from-source).
-- **Windows x64:** extract the [Windows x64 ZIP](https://github.com/3xiie/zapret-go/releases/download/v0.1.0/zapret-go-windows-x64.zip) and run `.\install.ps1` inside the extracted `zapret-go` folder. The [setup script](install.ps1) downloads `winws2.exe`, the WinDivert driver and DLLs from a pinned Flowseal revision and verifies each hash. If your policy blocks scripts, follow your organization's approval process.
+- **Linux:** extract the [Linux x64 archive](https://github.com/3xiie/zapret-go/releases/download/v0.1.1/zapret-go-linux-x64.tar.gz) and run `./zapret-go/zapret.sh check all`. For older glibc versions, [build from source](#building-from-source).
+- **Windows x64:** extract the entire [Windows x64 ZIP](https://github.com/3xiie/zapret-go/releases/download/v0.1.1/zapret-go-windows-x64.zip) and run `.\install.ps1` in the extracted `zapret-go` folder. The ZIP includes `winws2.exe`, `cygwin1.dll`, `WinDivert.dll` and `WinDivert64.sys`. Setup verifies their hashes and starts the engine with `--version` to check that Windows can load it.
+
+If Windows reports `0xc0000135`, close the menu and run `.\install.ps1` again. It downloads only missing or damaged runtime files. If the error persists, check Windows Security's protection history and the Application log in Event Viewer. Keep security protections enabled.
 
 <a id="-features"></a>
 <a id="-usage"></a>

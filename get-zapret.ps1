@@ -8,11 +8,11 @@ $dest = Join-Path $PWD.Path 'zapret-go'
 if (Test-Path -LiteralPath $dest) { throw 'zapret-go already exists. Choose an empty parent directory.' }
 $stage = Join-Path $PWD.Path ('.zapret-install-' + [guid]::NewGuid())
 $zip = Join-Path $stage 'windows.zip'
-$url = 'https://github.com/3xiie/zapret-go/releases/download/v0.1.0/zapret-go-windows-x64.zip'
+$url = 'https://github.com/3xiie/zapret-go/releases/download/v0.1.1/zapret-go-windows-x64.zip'
 [void][IO.Directory]::CreateDirectory($stage)
 try {
     Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
-    if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne 'ec1ebf18622633902ce7840e885f3b6042a75adcb4de67fc5f4c002a3f7c4bc9') {
+    if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne '599ff5a34a1e64ebfe2c9d1eaeb406cf8de99aba58fff103e97c171e9d26ffa8') {
         throw 'Windows archive SHA-256 mismatch.'
     }
     Expand-Archive -LiteralPath $zip -DestinationPath $stage

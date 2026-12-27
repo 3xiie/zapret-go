@@ -1,6 +1,21 @@
+zapret-go
+=========
+
 MIT License
 
 Copyright (c) 2026 3xiie
+
+The following copyright notices apply to the portions of zapret-go derived
+from these MIT-licensed projects:
+
+zapret and zapret2
+Copyright (c) 2016-2026 bol-van
+https://github.com/bol-van/zapret
+https://github.com/bol-van/zapret2
+
+Adapted profiles from zapret-discord-youtube
+Copyright (c) 2024-2026 Flowseal
+https://github.com/Flowseal/zapret-discord-youtube
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,3 +34,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Separately licensed components
+==============================
+
+Other dependencies retain their own licenses. The Windows installer
+downloads WinDivert separately. You may use WinDivert under either the
+GNU Lesser General Public License, version 3, or the GNU General Public
+License, version 2.
+
+WinDivert source and license terms: https://github.com/basil00/WinDivert

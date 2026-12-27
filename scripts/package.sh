@@ -7,7 +7,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 root=$tmp/zapret-go
 mkdir -p "$root"/{bin,scripts,lists}
-cp LICENSE.txt THIRD_PARTY_NOTICES.txt config.default.env "$root/"
+cp LICENSE.txt config.default.env "$root/"
 cp -r profiles lua "$root/"
 cp bin/*.bin "$root/bin/"
 cp lists/{ipset-default,ipset-exclude,list-exclude,list-general,list-google}.txt "$root/lists/"

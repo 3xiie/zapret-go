@@ -6,7 +6,7 @@
     <a href="#linux"><img alt="Linux: NFQUEUE" src="https://img.shields.io/badge/Linux-NFQUEUE-333?style=flat&logo=linux&logoColor=white"></a>
     <a href="tui/go.mod"><img alt="Go: 1.26+" src="https://img.shields.io/badge/Go-1.26%2B-007d9c?style=flat&logo=go&logoColor=white"></a>
   </p>
-  <p><a href="#linux"><strong>Install on Linux</strong></a> · <a href="#windows-x64-preview">Windows x64 preview</a> · <a href="#testing">Compare profiles</a></p>
+  <p><a href="#linux"><strong>Install on Linux</strong></a> · <a href="#windows-x64">Windows x64</a> · <a href="#testing">Compare profiles</a></p>
 </div>
 
 Start with two profiles and a baseline run with zapret stopped. The report shows which requests succeeded over HTTP/1.1, TLS 1.2 and TLS 1.3. You can inspect each host before choosing a profile. A comparison leaves your saved selection unchanged.
@@ -16,11 +16,42 @@ Start with two profiles and a baseline run with zapret stopped. The report shows
 
 ## Installation
 
-[Release v0.1.0](https://github.com/3xiie/zapret-go/releases/tag/v0.1.0) includes a prebuilt terminal interface for each platform. You can install it without Git, Go or a compiler. Choose a new directory you control and run the commands as a regular user. Both installers verify the archive with SHA-256, check the profiles offline and leave the menu closed. They refuse to overwrite an existing `zapret-go` directory.
+Install [v0.1.0](https://github.com/3xiie/zapret-go/releases/tag/v0.1.0) as a regular user in an empty folder. Choose the command for your system. You do not need Git, Go or a compiler.
 
 ### Linux
 
-**Linux x86-64** requires glibc 2.38 or later, NFQUEUE support, Bash, curl, tar, gzip, coreutils, awk, Python 3, `flock`, `ping`, nftables or iptables, LuaJIT, zlib, libmnl, libnfnetlink and libnetfilter_queue. Live actions use `sudo`.
+Use **Bash** on Linux x64 with glibc 2.38+ and NFQUEUE. Check the [runtime packages](#linux-runtime-packages) if a dependency is missing.
+
+```bash
+curl -q -fsSLO https://raw.githubusercontent.com/3xiie/zapret-go/v0.1.0/get-zapret.sh && bash ./get-zapret.sh
+```
+
+### Windows x64
+
+Use **64-bit PowerShell 5.1 or later** on Windows 10 or 11 with `curl.exe` and `ping.exe`.
+
+```powershell
+curl.exe -q -fsSLO https://raw.githubusercontent.com/3xiie/zapret-go/v0.1.0/get-zapret.ps1; if ($LASTEXITCODE -eq 0) { .\get-zapret.ps1 }
+```
+
+### First launch
+
+Both installers verify the archive with SHA-256 and check the profiles offline. They leave an existing `zapret-go` folder untouched. When you see `Ready.`, open the menu from the same folder:
+
+- **Linux:** run `./zapret-go/zapret.sh`.
+- **Windows x64:** double-click `zapret-go\zapret-go.bat` in Explorer or run `.\zapret-go\zapret.cmd` in PowerShell.
+
+> [!IMPORTANT]
+> Live actions require `sudo` on Linux or an Administrator terminal on Windows. Live WinDivert operation and recovery still need testing on Windows hardware. If Windows blocks the driver, review the system logs and keep security protections enabled.
+
+Open the `zapret-go` directory before running the remaining commands. Press `F2` to switch between English and Russian. Open **Diagnostics** with `6` to check your setup before starting the engine. You can also run these checks from the project directory:
+
+- **Linux:** `./zapret.sh check all`, `./zapret.sh diag`, `./zapret.sh status`
+- **Windows:** `.\zapret.cmd check`, `.\zapret.cmd diag`, `.\zapret.cmd status`
+
+### Linux runtime packages
+
+**Linux x86-64** requires glibc 2.38 or later, NFQUEUE support, Bash, curl, tar, gzip, coreutils, awk, Python 3, `flock`, `ping`, nftables or iptables, LuaJIT, zlib, libmnl, libnfnetlink and libnetfilter_queue.
 
 <details>
 <summary>Ubuntu 24.04 or Debian 13 runtime packages</summary>
@@ -47,54 +78,10 @@ sudo pacman -S --needed curl python \
 
 </details>
 
-Download the [Linux installer](get-zapret.sh) and run it in Bash:
+### Manual installation
 
-```bash
-base=https://raw.githubusercontent.com
-url=$base/3xiie/zapret-go/v0.1.0
-curl -fsSLO "$url/get-zapret.sh" &&
-  bash get-zapret.sh
-```
-
-After `Ready.`, open the menu from the same directory:
-
-```bash
-./zapret-go/zapret.sh
-```
-
-For manual setup, extract the [Linux x64 archive](https://github.com/3xiie/zapret-go/releases/download/v0.1.0/zapret-go-linux-x64.tar.gz) and run `./zapret-go/zapret.sh check all`. For older glibc versions, [build from source](#building-from-source).
-
-### Windows x64 preview
-
-Use **Windows 10 or 11 x64**, 64-bit PowerShell 5.1 or later, `curl.exe` and `ping.exe`. In a regular PowerShell window, download and run the [Windows installer](get-zapret.ps1):
-
-```powershell
-$base = 'https://raw.githubusercontent.com'
-$url = "$base/3xiie/zapret-go/v0.1.0"
-Invoke-WebRequest -UseBasicParsing `
-  -Uri "$url/get-zapret.ps1" `
-  -OutFile .\get-zapret.ps1 `
-  -ErrorAction Stop
-.\get-zapret.ps1
-```
-
-The installer downloads the [Windows x64 ZIP](https://github.com/3xiie/zapret-go/releases/download/v0.1.0/zapret-go-windows-x64.zip). The included [setup script](install.ps1) fetches `winws2.exe`, the WinDivert driver and DLLs from a pinned Flowseal revision and verifies each hash. For manual setup, extract the ZIP and run `.\install.ps1` inside the extracted `zapret-go` folder. If your policy blocks scripts, follow your organization's approval process.
-
-After setup, double-click **`zapret-go\zapret-go.bat`** in Explorer or run:
-
-```powershell
-.\zapret-go\zapret.cmd
-```
-
-> [!IMPORTANT]
-> Live WinDivert operation and recovery still need testing on Windows hardware. Open an Administrator terminal for live actions. If Windows blocks the driver, review the system logs and keep security protections enabled.
-
-### First launch
-
-Open the `zapret-go` directory before running the remaining commands. Press `F2` to switch between English and Russian. Open **Diagnostics** with `6` to check your setup before starting the engine. You can also run these checks from the project directory:
-
-- **Linux:** `./zapret.sh check all`, `./zapret.sh diag`, `./zapret.sh status`
-- **Windows:** `.\zapret.cmd check`, `.\zapret.cmd diag`, `.\zapret.cmd status`
+- **Linux:** extract the [Linux x64 archive](https://github.com/3xiie/zapret-go/releases/download/v0.1.0/zapret-go-linux-x64.tar.gz) and run `./zapret-go/zapret.sh check all`. For older glibc versions, [build from source](#building-from-source).
+- **Windows x64:** extract the [Windows x64 ZIP](https://github.com/3xiie/zapret-go/releases/download/v0.1.0/zapret-go-windows-x64.zip) and run `.\install.ps1` inside the extracted `zapret-go` folder. The [setup script](install.ps1) downloads `winws2.exe`, the WinDivert driver and DLLs from a pinned Flowseal revision and verifies each hash. If your policy blocks scripts, follow your organization's approval process.
 
 <a id="-features"></a>
 <a id="-usage"></a>
@@ -257,7 +244,7 @@ The installer builds `nfqws2` and the terminal interface, creates missing lists 
 ./zapret.sh
 ```
 
-On Windows x64, install Git for Windows and [Go 1.26+ for amd64](https://go.dev/dl/) in addition to the [runtime requirements](#windows-x64-preview). Run in PowerShell:
+On Windows x64, install Git for Windows and [Go 1.26+ for amd64](https://go.dev/dl/) in addition to the [runtime requirements](#windows-x64). Run in PowerShell:
 
 ```powershell
 git clone https://github.com/3xiie/zapret-go.git

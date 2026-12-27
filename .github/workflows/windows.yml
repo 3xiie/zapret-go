@@ -31,8 +31,10 @@ jobs:
         run: ..\zapret.cmd check
       - name: Verify release setup and relocated launcher
         shell: powershell
+        env:
+          TEST_FOLDER: 'Тест установки'
         run: |
-          $dir = Join-Path $env:RUNNER_TEMP 'Тест установки'
+          $dir = Join-Path $env:RUNNER_TEMP $env:TEST_FOLDER
           New-Item -ItemType Directory -Path $dir | Out-Null
           Set-Location -LiteralPath $dir
           & "$env:GITHUB_WORKSPACE\get-zapret.ps1"

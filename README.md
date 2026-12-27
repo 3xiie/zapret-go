@@ -16,9 +16,194 @@ Start with two profiles and a baseline run with zapret stopped. The report shows
 
 ## Installation
 
+[Release v0.1.0](https://github.com/3xiie/zapret-go/releases/tag/v0.1.0) includes a prebuilt terminal interface for each platform. You can install it without Git, Go or a compiler. Choose a new directory you control and run the commands as a regular user. Both installers verify the archive with SHA-256, check the profiles offline and leave the menu closed. They refuse to overwrite an existing `zapret-go` directory.
+
 ### Linux
 
-Use [Go 1.26 or later](https://go.dev/doc/install) and a kernel with NFQUEUE support. The build downloads Go modules and a pinned version of the Linux engine from GitHub.
+**Linux x86-64** requires glibc 2.38 or later, NFQUEUE support, Bash, curl, tar, gzip, coreutils, awk, Python 3, `flock`, `ping`, nftables or iptables, LuaJIT, zlib, libmnl, libnfnetlink and libnetfilter_queue. Live actions use `sudo`.
+
+<details>
+<summary>Ubuntu 24.04 or Debian 13 runtime packages</summary>
+
+```bash
+sudo apt update
+sudo apt install curl python3 \
+  util-linux iputils-ping nftables \
+  libluajit-5.1-2 zlib1g libmnl0 \
+  libnfnetlink0 libnetfilter-queue1
+```
+
+</details>
+
+<details>
+<summary>Arch Linux and CachyOS runtime packages</summary>
+
+```bash
+sudo pacman -S --needed curl python \
+  util-linux iputils nftables luajit \
+  zlib libmnl libnfnetlink \
+  libnetfilter_queue
+```
+
+</details>
+
+Download the [Linux installer](get-zapret.sh) and run it in Bash:
+
+```bash
+base=https://raw.githubusercontent.com
+url=$base/3xiie/zapret-go/v0.1.0
+curl -fsSLO "$url/get-zapret.sh" &&
+  bash get-zapret.sh
+```
+
+After `Ready.`, open the menu from the same directory:
+
+```bash
+./zapret-go/zapret.sh
+```
+
+For manual setup, extract the [Linux x64 archive](https://github.com/3xiie/zapret-go/releases/download/v0.1.0/zapret-go-linux-x64.tar.gz) and run `./zapret-go/zapret.sh check all`. For older glibc versions, [build from source](#building-from-source).
+
+### Windows x64 preview
+
+Use **Windows 10 or 11 x64**, 64-bit PowerShell 5.1 or later, `curl.exe` and `ping.exe`. In a regular PowerShell window, download and run the [Windows installer](get-zapret.ps1):
+
+```powershell
+$base = 'https://raw.githubusercontent.com'
+$url = "$base/3xiie/zapret-go/v0.1.0"
+Invoke-WebRequest -UseBasicParsing `
+  -Uri "$url/get-zapret.ps1" `
+  -OutFile .\get-zapret.ps1 `
+  -ErrorAction Stop
+.\get-zapret.ps1
+```
+
+The installer downloads the [Windows x64 ZIP](https://github.com/3xiie/zapret-go/releases/download/v0.1.0/zapret-go-windows-x64.zip). The included [setup script](install.ps1) fetches `winws2.exe`, the WinDivert driver and DLLs from a pinned Flowseal revision and verifies each hash. For manual setup, extract the ZIP and run `.\install.ps1` inside the extracted `zapret-go` folder. If your policy blocks scripts, follow your organization's approval process.
+
+After setup, double-click **`zapret-go\zapret-go.bat`** in Explorer or run:
+
+```powershell
+.\zapret-go\zapret.cmd
+```
+
+> [!IMPORTANT]
+> Live WinDivert operation and recovery still need testing on Windows hardware. Open an Administrator terminal for live actions. If Windows blocks the driver, review the system logs and keep security protections enabled.
+
+### First launch
+
+Open the `zapret-go` directory before running the remaining commands. Press `F2` to switch between English and Russian. Open **Diagnostics** with `6` to check your setup before starting the engine. You can also run these checks from the project directory:
+
+- **Linux:** `./zapret.sh check all`, `./zapret.sh diag`, `./zapret.sh status`
+- **Windows:** `.\zapret.cmd check`, `.\zapret.cmd diag`, `.\zapret.cmd status`
+
+<a id="-features"></a>
+<a id="-usage"></a>
+
+## Usage
+
+Use `Tab` or `Shift+Tab` to switch sections, arrow keys to move, `Enter` to select and `Esc` to go back. Press `q` to close the menu. **The engine keeps running when you quit.**
+
+| Key | Section | Action |
+| --- | --- | --- |
+| `1` | Overview | Start, stop or restart the local engine. |
+| `2` | Strategies | Save a profile for the next start. |
+| `3` | Testing | Compare selected profiles. |
+| `4` | History | Open a report with `Enter`. |
+| `5` | Settings | Change values with `←` or `→`, then save with `s`. |
+| `6` | Diagnostics | Check dependencies and update lists. |
+| `7` | Lists | Search `/`, add `a`, edit `e` or delete `d`. |
+
+> [!WARNING]
+> Starting the engine and running comparisons can interrupt connections. These actions run code with elevated privileges. Review the scripts, profiles and Lua files first. Keep the directory writable only by trusted users and stop other zapret instances before testing.
+
+<a id="-testing"></a>
+
+## Testing
+
+1. Open **Testing** and select **HTTP**. Leave **Compare without zapret** on to measure the same targets with the local engine stopped.
+2. Press `Space` to toggle a profile. Use `a` to select or clear all, or `/` to enter a range such as `1,3-5,8`.
+3. Press `F5` to review the selection and confirm. `Esc` cancels the run and starts restoring the previous state.
+4. Open a result with `Enter` to inspect individual hosts. To keep a profile, select it in **Strategies** and restart the local engine.
+
+**HTTP** checks the [built-in targets](scripts/targets.txt) and domains in `lists/list-general-user.txt`. **DPI** uses [Hyperion targets](https://github.com/hyperion-cs/dpi-checkers) and sends 64 KiB of random data per host and protocol with `IPSET_MODE=any`. **Both** runs HTTP first, then tests up to ten top profiles in DPI mode.
+
+### Reading the results
+
+If the baseline has 8 successful requests and a profile has 11, the report shows a gain of **+3**. Check which hosts account for that difference: a higher total can hide a failure on the service you use most.
+
+- The ranking counts successful HTTP/TLS requests. Ping breaks ties. Profiles that fail to start or exit early rank last.
+- `403` and `404` count as replies. A reply confirms connectivity, but playback or voice calls may still fail.
+- `LIKELY_BLOCKED` indicates a timeout after uploading data without receiving a response. The cause remains uncertain.
+
+Reports stay in `test results/` in the language selected for the run. Open them again in **History**.
+
+### Windows boot startup
+
+For optional startup, stop the local engine and run `.\zapret.cmd autostart` from an Administrator terminal. The [setup script](scripts/autostart.ps1) copies the runtime and current settings to `%ProgramFiles%\zapret-go` and registers a `zapret-go` startup task as SYSTEM. Changes in your working folder stay local.
+
+### Linux boot startup
+
+Save your profile and settings, then run `./zapret.sh autostart` once. The [installer](scripts/autostart.sh) uses `sudo` to copy the runtime, profiles, lists and configuration to `/opt/zapret-linux`. It enables `zapret-linux.service` for the next boot, leaves the current process running and refuses to overwrite an existing installation.
+
+**Seeing `systemd` next to the PID?** Both **Overview** and `./zapret.sh status` recognize the installed service. The menu still edits the local checkout. Changing a profile here or updating the repository leaves the installed copy unchanged.
+
+- Check the service after reboot: `systemctl status zapret-linux`
+- Stop it before local testing: `sudo systemctl stop zapret-linux`
+- Stop it and disable startup: `sudo systemctl disable --now zapret-linux`
+
+<a id="-configuration"></a>
+
+## Configuration
+
+The menu saves changes in `config.env`. Restart the local engine to apply them. See [config.default.env](config.default.env) for the full list of values.
+
+- **Profile:** `STRATEGY` defaults to `general`. Use the [profile](profiles/) filename without `.conf`.
+- **Traffic:** `GAME_FILTER_MODE` defaults to `disabled`. The TCP and UDP ranges both default to `1024-65535`. `IPSET_MODE` defaults to `loaded` and `YOUTUBE_WS_MODE` to `disabled`.
+- **Linux:** `FWTYPE=auto` prefers nftables, then iptables. `QNUM=200` selects the queue. Leave `NFQWS2_BIN` empty for automatic engine discovery.
+
+<a id="linux-hosts-file"></a>
+
+### Hosts file
+
+**Diagnostics → Download hosts for review** saves a file under `.state/`. **HOSTS: Check services** checks addresses over HTTPS. Neither action edits `/etc/hosts`.
+
+Press `s` in the check report to save the verified addresses. Linux requests `sudo`. Windows requires an Administrator terminal and uses the Windows hosts file. Saving replaces previous zapret-go entries, including entries for hosts that failed this check. Manual aliases take precedence. The changes survive engine shutdown. Use **HOSTS: Remove zapret-go entries** to clear tagged rows.
+
+<a id="-data"></a>
+
+## Data
+
+Back up `config.env`, `.language`, `lists/*-user.txt` and `test results/` before replacing a checkout. Use ASCII or Punycode for personal domains. Updating IPSet replaces `lists/ipset-all.txt`.
+
+### Updating an existing checkout
+
+Recover any interrupted test first. Stop the local engine and close the interface. For a release installation, install the new version in a separate directory and copy your settings and personal lists after reviewing them. Keep the original directory until you verify the new installation. For a Git checkout, run `git pull --ff-only` and repeat the [source build](#building-from-source).
+
+<a id="-recovery"></a>
+
+## Recovery
+
+Keep `.state/` intact. It holds the process identity, active configuration, logs and recovery markers. From the same checkout, choose **Overview → Restore state** or run:
+
+- **Linux:** `sudo ./zapret.sh recover`
+- **Windows (Administrator):** `.\zapret.cmd recover`
+
+The lock covers one checkout. If connectivity still differs after stopping the engine, check for other copies, a [systemd service](#linux-boot-startup) or persistent [hosts entries](#hosts-file).
+
+<a id="-how-it-works"></a>
+<a id="-project-structure"></a>
+
+## How it works
+
+The [Go interface](tui/) shares the profile selector, list editor and report viewer across platforms. On Linux, [zapret.sh](zapret.sh) calls the [Bash controller](scripts/daemon.sh), and [firewall rules](scripts/firewall.sh) send matching outbound packets to `nfqws2` through NFQUEUE. On Windows, [zapret.cmd](zapret.cmd) launches the Go controller, which runs `winws2.exe` with WinDivert.
+
+<a id="-development"></a>
+
+## Development
+
+### Building from source
+
+On Linux, use [Go 1.26 or later](https://go.dev/doc/install) and a kernel with NFQUEUE support. The build downloads Go modules and a pinned version of the Linux engine from GitHub.
 
 <details>
 <summary>Debian and Ubuntu dependencies</summary>
@@ -72,155 +257,16 @@ The installer builds `nfqws2` and the terminal interface, creates missing lists 
 ./zapret.sh
 ```
 
-### Windows x64 preview
-
-On **Windows 10 or 11 x64**, open a regular 64-bit PowerShell window (5.1 or later) and paste the whole block. It installs missing tools with WinGet, updates Go if needed and opens the menu. Approve any installer prompts. If `winget` is missing, install or update **App Installer** in Microsoft Store and reopen PowerShell.
+On Windows x64, install Git for Windows and [Go 1.26+ for amd64](https://go.dev/dl/) in addition to the [runtime requirements](#windows-x64-preview). Run in PowerShell:
 
 ```powershell
-& {
-    $ErrorActionPreference = 'Stop'
-    $dir = Join-Path $HOME 'zapret-go'
-    if (Test-Path -LiteralPath $dir) { throw "$dir already exists. See Updating an existing checkout." }
-    Get-Command ping.exe -CommandType Application | Out-Null
-
-    function Install-Tool($id) {
-        winget install --id $id --exact --source winget --architecture x64
-        if ($LASTEXITCODE -ne 0) { throw "WinGet failed: $id" }
-        $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' +
-                    [Environment]::GetEnvironmentVariable('Path', 'User') + ';' + $env:Path
-    }
-    function Test-Go {
-        (Get-Command go.exe -ErrorAction SilentlyContinue) -and
-        ((go.exe version) -match '^go version go(\d+\.\d+)\.\d+ windows/amd64$') -and
-        ([version]$Matches[1] -ge [version]'1.26')
-    }
-    if (!(Get-Command git.exe -ErrorAction SilentlyContinue)) { Install-Tool 'Git.Git' }
-    if (!(Get-Command curl.exe -ErrorAction SilentlyContinue)) { Install-Tool 'cURL.cURL' }
-    if (!(Test-Go)) { Install-Tool 'GoLang.Go' }
-    if (!(Test-Go)) { throw 'Check PATH for Go 1.26+ (windows/amd64).' }
-    Get-Command git.exe, curl.exe -CommandType Application | Out-Null
-
-    git.exe clone --branch feature/windows-x64 https://github.com/3xiie/zapret-go.git $dir
-    if ($LASTEXITCODE -ne 0) { throw 'Clone failed.' }
-    Set-Location -LiteralPath $dir
-    powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\install.ps1
-    if ($LASTEXITCODE -ne 0) { throw 'Setup failed. Check the error above.' }
-    .\zapret.cmd
-}
+git clone https://github.com/3xiie/zapret-go.git
+cd zapret-go
+.\install.ps1
+.\zapret.cmd
 ```
 
-The block checks for Windows `ping.exe`, Git, curl and [Go 1.26+ for amd64](https://go.dev/dl/). The [installer](install.ps1) downloads `winws2.exe`, the WinDivert driver and DLLs, verifies their SHA-256 hashes, builds the interface and checks the profiles offline. `RemoteSigned` applies only to the installer session.
-
-To reopen the menu, run `& "$HOME\zapret-go\zapret.cmd"`. If setup failed after cloning, fix the reported error and rerun `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File "$HOME\zapret-go\install.ps1"`.
-
-> [!IMPORTANT]
-> Live WinDivert operation and recovery still need testing on Windows hardware. Open an Administrator terminal for live actions. If Windows blocks the driver, review the system logs and keep security protections enabled.
-
-### First launch
-
-Press `F2` to switch between English and Russian. Open **Diagnostics** with `6` to check your setup before starting the engine. You can also run these checks from the project directory:
-
-- **Linux:** `./zapret.sh check all`, `./zapret.sh diag`, `./zapret.sh status`
-- **Windows:** `.\zapret.cmd check`, `.\zapret.cmd diag`, `.\zapret.cmd status`
-
-<a id="-features"></a>
-<a id="-usage"></a>
-
-## Usage
-
-Use `Tab` or `Shift+Tab` to switch sections, arrow keys to move, `Enter` to select and `Esc` to go back. Press `q` to close the menu. **The engine keeps running when you quit.**
-
-| Key | Section | Action |
-| --- | --- | --- |
-| `1` | Overview | Start, stop or restart the local engine. |
-| `2` | Strategies | Save a profile for the next start. |
-| `3` | Testing | Compare selected profiles. |
-| `4` | History | Open a report with `Enter`. |
-| `5` | Settings | Change values with `←` or `→`, then save with `s`. |
-| `6` | Diagnostics | Check dependencies and update lists. |
-| `7` | Lists | Search `/`, add `a`, edit `e` or delete `d`. |
-
-> [!WARNING]
-> Starting the engine and running comparisons can interrupt connections. These actions run code with elevated privileges. Review the scripts, profiles and Lua files first. Keep the directory writable only by trusted users and stop other zapret instances before testing.
-
-<a id="-testing"></a>
-
-## Testing
-
-1. Open **Testing** and select **HTTP**. Leave **Compare without zapret** on to measure the same targets with the local engine stopped.
-2. Press `Space` to toggle a profile. Use `a` to select or clear all, or `/` to enter a range such as `1,3-5,8`.
-3. Press `F5` to review the selection and confirm. `Esc` cancels the run and starts restoring the previous state.
-4. Open a result with `Enter` to inspect individual hosts. To keep a profile, select it in **Strategies** and restart the local engine.
-
-**HTTP** checks the [built-in targets](scripts/targets.txt) and domains in `lists/list-general-user.txt`. **DPI** uses [Hyperion targets](https://github.com/hyperion-cs/dpi-checkers) and sends 64 KiB of random data per host and protocol with `IPSET_MODE=any`. **Both** runs HTTP first, then tests up to ten top profiles in DPI mode.
-
-### Reading the results
-
-If the baseline has 8 successful requests and a profile has 11, the report shows a gain of **+3**. Check which hosts account for that difference: a higher total can hide a failure on the service you use most.
-
-- The ranking counts successful HTTP/TLS requests. Ping breaks ties. Profiles that fail to start or exit early rank last.
-- `403` and `404` count as replies. A reply confirms connectivity, but playback or voice calls may still fail.
-- `LIKELY_BLOCKED` indicates a timeout after uploading data without receiving a response. The cause remains uncertain.
-
-Reports stay in `test results/` in the language selected for the run. Open them again in **History**.
-
-### Linux boot startup
-
-Save your profile and settings, then run `./zapret.sh autostart` once. The [installer](scripts/autostart.sh) uses `sudo` to copy the runtime, profiles, lists and configuration to `/opt/zapret-linux`. It enables `zapret-linux.service` for the next boot, leaves the current process running and refuses to overwrite an existing installation.
-
-**Seeing `systemd` next to the PID?** Both **Overview** and `./zapret.sh status` recognize the installed service. The menu still edits the local checkout. Changing a profile here or updating the repository leaves the installed copy unchanged.
-
-- Check the service after reboot: `systemctl status zapret-linux`
-- Stop it before local testing: `sudo systemctl stop zapret-linux`
-- Stop it and disable startup: `sudo systemctl disable --now zapret-linux`
-
-<a id="-configuration"></a>
-
-## Configuration
-
-The menu saves changes in `config.env`. Restart the local engine to apply them. See [config.default.env](config.default.env) for the full list of values.
-
-- **Profile:** `STRATEGY` defaults to `general`. Use the [profile](profiles/) filename without `.conf`.
-- **Traffic:** `GAME_FILTER_MODE` defaults to `disabled`. The TCP and UDP ranges both default to `1024-65535`. `IPSET_MODE` defaults to `loaded` and `YOUTUBE_WS_MODE` to `disabled`.
-- **Linux:** `FWTYPE=auto` prefers nftables, then iptables. `QNUM=200` selects the queue. Leave `NFQWS2_BIN` empty for automatic engine discovery.
-
-### Linux hosts file
-
-**Diagnostics → Download hosts for review** saves a file under `.state/`. **HOSTS: Check services** checks addresses over HTTPS. Neither action edits `/etc/hosts`.
-
-Press `s` in the check report to request `sudo` and save the verified addresses. Saving replaces previous zapret-go entries, including entries for hosts that failed this check. Manual aliases take precedence. The changes survive engine shutdown. Use **HOSTS: Remove zapret-go entries (sudo)** to clear tagged rows.
-
-<a id="-data"></a>
-
-## Data
-
-Back up `config.env`, `.language`, `lists/*-user.txt` and `test results/` before replacing a checkout. Use ASCII or Punycode for personal domains. Updating IPSet replaces `lists/ipset-all.txt`.
-
-### Updating an existing checkout
-
-Recover any interrupted test first. Stop the local engine, close the interface, run `git pull --ff-only` and repeat the installer for your platform.
-
-<a id="-recovery"></a>
-
-## Recovery
-
-Keep `.state/` intact. It holds the process identity, active configuration, logs and recovery markers. From the same checkout, choose **Overview → Restore state** or run:
-
-- **Linux:** `sudo ./zapret.sh recover`
-- **Windows (Administrator):** `.\zapret.cmd recover`
-
-The lock covers one checkout. If connectivity still differs after stopping the engine, check for other copies, a [systemd service](#linux-boot-startup) or persistent [hosts entries](#linux-hosts-file).
-
-<a id="-how-it-works"></a>
-<a id="-project-structure"></a>
-
-## How it works
-
-The [Go interface](tui/) shares the profile selector, list editor and report viewer across platforms. On Linux, [zapret.sh](zapret.sh) calls the [Bash controller](scripts/daemon.sh), and [firewall rules](scripts/firewall.sh) send matching outbound packets to `nfqws2` through NFQUEUE. On Windows, [zapret.cmd](zapret.cmd) launches the Go controller, which runs `winws2.exe` with WinDivert.
-
-<a id="-development"></a>
-
-## Development
+### Testing the interface
 
 From the repository root on Linux:
 

@@ -5,9 +5,11 @@ if ($env:PROCESSOR_ARCHITEW6432) { $arch = $env:PROCESSOR_ARCHITEW6432 }
 if ($env:OS -ne 'Windows_NT' -or $arch -ne 'AMD64' -or [Environment]::OSVersion.Version.Major -lt 10) {
     throw 'Windows 10/11 x64 is required.'
 }
-if ((go env GOOS) -ne 'windows' -or (go env GOARCH) -ne 'amd64') {
+$sourceBuild = Test-Path -LiteralPath (Join-Path $PSScriptRoot 'tui\go.mod')
+if ($sourceBuild -and ((go env GOOS) -ne 'windows' -or (go env GOARCH) -ne 'amd64')) {
     throw 'Install Go for Windows amd64 and check GOOS and GOARCH.'
 }
+foreach ($tool in 'curl.exe','ping.exe') { Get-Command $tool -ErrorAction Stop | Out-Null }
 
 $revision = '88eb5d4a216c6d68ca3acd23a331038b52d3b889'
 $base = "https://raw.githubusercontent.com/Flowseal/zapret-discord-youtube/$revision/bin"
@@ -29,8 +31,14 @@ try {
             throw "SHA-256 mismatch for $name. Installation aborted."
         }
     }
-    go -C tui build -trimpath -o (Join-Path $stage 'zapret-tui.exe') .
-    if ($LASTEXITCODE -ne 0) { throw 'TUI build failed.' }
+    $files = @($hashes.Keys)
+    if ($sourceBuild) {
+        go -C tui build -trimpath -o (Join-Path $stage 'zapret-tui.exe') .
+        if ($LASTEXITCODE -ne 0) { throw 'TUI build failed.' }
+        $files += 'zapret-tui.exe'
+    } elseif (!(Test-Path -LiteralPath 'bin\zapret-tui.exe' -PathType Leaf)) {
+        throw 'Missing release executable. Extract the entire Windows archive.'
+    }
 
     [void][IO.Directory]::CreateDirectory((Join-Path $PSScriptRoot '.state'))
     $lock = [IO.File]::Open((Join-Path $PSScriptRoot '.state\project.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
@@ -41,7 +49,7 @@ try {
         if (Get-Process -Name winws2,zapret-tui -ErrorAction SilentlyContinue) {
             throw 'Stop winws2 and close zapret-tui before updating.'
         }
-        foreach ($name in (@($hashes.Keys) + 'zapret-tui.exe')) {
+        foreach ($name in $files) {
             Move-Item -LiteralPath (Join-Path $stage $name) -Destination "bin\$name" -Force
         }
         foreach ($name in 'list-general', 'list-exclude', 'ipset-exclude') {

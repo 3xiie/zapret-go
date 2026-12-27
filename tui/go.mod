@@ -10,7 +10,10 @@ require (
 	github.com/charmbracelet/x/term v0.2.2 // indirect
 )
 
-require golang.org/x/sys v0.51.0
+require (
+	golang.org/x/net v0.65.0
+	golang.org/x/sys v0.51.0
+)
 
 require (
 	github.com/charmbracelet/colorprofile v0.4.3 // indirect

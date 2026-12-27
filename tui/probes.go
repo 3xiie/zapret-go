@@ -28,6 +28,36 @@ type endpoint struct{ name, address, ping string }
 
 var hostPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$`)
 
+func addUserTargets(list []endpoint) ([]endpoint, error) {
+	data, err := os.ReadFile("lists/list-general-user.txt")
+	if os.IsNotExist(err) {
+		return list, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool, len(list))
+	for _, e := range list {
+		seen[strings.ToLower(strings.TrimSuffix(e.ping, "."))] = true
+	}
+	for i, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
+		host := strings.TrimSpace(strings.SplitN(line, "#", 2)[0])
+		if host == "" {
+			continue
+		}
+		host = strings.ToLower(strings.TrimSuffix(host, "."))
+		if !hostPattern.MatchString(host) {
+			return nil, fmt.Errorf(tr("lists/list-general-user.txt:%d — invalid host"), i+1)
+		}
+		if seen[host] {
+			continue
+		}
+		seen[host] = true
+		list = append(list, endpoint{"User:" + host, "https://" + host, host})
+	}
+	return list, nil
+}
+
 func targets(ctx context.Context, dpi bool) ([]endpoint, error) {
 	var list []endpoint
 	if dpi {
@@ -71,6 +101,10 @@ func targets(ctx context.Context, dpi bool) ([]endpoint, error) {
 				return nil, fmt.Errorf(tr("scripts/targets.txt:%d — invalid host"), i+1)
 			}
 			list = append(list, e)
+		}
+		list, err = addUserTargets(list)
+		if err != nil {
+			return nil, err
 		}
 	}
 	if len(list) == 0 {
@@ -141,8 +175,15 @@ func probe(ctx context.Context, e endpoint, payload []byte) observation {
 			if dpi {
 				cmd.Stdin = bytes.NewReader(payload)
 			}
-			data, _ := cmd.Output()
-			s := verdict(cmd.ProcessState.ExitCode(), string(data), dpi)
+			data, runErr := cmd.Output()
+			exit := 1
+			if cmd.ProcessState != nil {
+				exit = cmd.ProcessState.ExitCode()
+			}
+			if runErr != nil && cmd.ProcessState == nil {
+				runErr = fmt.Errorf("curl did not start: %w", runErr)
+			}
+			s := verdict(exit, string(data), dpi)
 			r.total[i]++
 			if s == "OK" {
 				r.ok[i]++

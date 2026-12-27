@@ -29,6 +29,23 @@ cmd_ipset() {
     rm -f "$tmp"
     die "Downloaded ipset is empty" "Загруженный IPSet пуст"
   fi
+  if ! python3 - "$tmp" <<'PY'
+import ipaddress
+import sys
+
+for number, raw in enumerate(open(sys.argv[1], encoding="ascii"), 1):
+    value = raw.split("#", 1)[0].strip()
+    if not value:
+        continue
+    try:
+        ipaddress.ip_network(value, strict=False)
+    except ValueError:
+        raise SystemExit(f"invalid IPSet line {number}")
+PY
+  then
+    rm -f "$tmp"
+    die "Downloaded ipset has an invalid line" "Загруженный IPSet содержит неверную строку"
+  fi
   mv "$tmp" "$target"
   log "Updated: $target ($(wc -l < "$target") lines)" "Обновлено: $target (строк: $(wc -l < "$target"))"
 }

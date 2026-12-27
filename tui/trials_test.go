@@ -43,6 +43,49 @@ func TestVerdicts(t *testing.T) {
 		}
 	}
 }
+
+func TestProbeHandlesCurlStartFailure(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	obs := probe(t.Context(), endpoint{name: "missing-curl", address: "https://example.org"}, nil)
+	if obs.score() != 0 || !strings.Contains(obs.line, "FAIL") {
+		t.Fatal(obs)
+	}
+}
+
+func TestTargetsIncludeUserDomainsOnlyInHTTPMode(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.MkdirAll("scripts", 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir("lists", 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("scripts/targets.txt", []byte("Base = \"https://example.org\"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("lists/list-general-user.txt", []byte("\n# personal\nExample.net\nexample.org\ninvalid host\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	list, err := targets(t.Context(), false)
+	if err == nil || !strings.Contains(err.Error(), "invalid host") {
+		t.Fatal("expected invalid user host", err)
+	}
+	if len(list) != 0 {
+		t.Fatal(list)
+	}
+	if err := os.WriteFile("lists/list-general-user.txt", []byte("\n# personal\nExample.net\nexample.org\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	list, err = targets(t.Context(), false)
+	if err != nil || len(list) != 2 || list[1].name != "User:example.net" || list[1].ping != "example.net" {
+		t.Fatal(list, err)
+	}
+	t.Setenv("MONITOR_HOST", "monitor.example")
+	if dpi, err := targets(t.Context(), true); err != nil || len(dpi) != 1 || dpi[0].address != "https://monitor.example" {
+		t.Fatal("DPI targets should use its own source", dpi, err)
+	}
+}
+
 func TestLoopbackHTTPS(t *testing.T) {
 	if _, err := exec.LookPath("curl"); err != nil {
 		t.Skip(err)
@@ -103,7 +146,7 @@ func TestComparison(t *testing.T) {
 		var p progress
 		var log bytes.Buffer
 		w := bufio.NewWriter(&log)
-		tr := trial{profiles: []string{"first", "second"}, dpi: interrupt, daemon: d, notify: func(s progress) { p = s }, measure: func(ctx context.Context, e endpoint, payload []byte) observation {
+		tr := trial{profiles: []string{"first", "second"}, daemon: d, notify: func(s progress) { p = s }, measure: func(ctx context.Context, e endpoint, payload []byte) observation {
 			if interrupt {
 				cancel()
 			}
@@ -113,6 +156,9 @@ func TestComparison(t *testing.T) {
 			}
 			return observation{c, "test"}
 		}}
+		if interrupt {
+			tr.mode = dpiMode
+		}
 		err := tr.compare(ctx, []endpoint{{name: "demo"}}, "IPSET_MODE=none", "report", w)
 		w.Flush()
 		if interrupt {
@@ -124,6 +170,66 @@ func TestComparison(t *testing.T) {
 		}
 	}
 }
+func TestBothRounds(t *testing.T) {
+	for _, n := range []int{3, 12} {
+		d := &fakeController{active: true}
+		var p progress
+		var log bytes.Buffer
+		w := bufio.NewWriter(&log)
+		tr := trial{mode: bothMode, baseline: true, daemon: d, finalTargets: []endpoint{{name: "dpi"}}, notify: func(s progress) { p = s }, measure: func(_ context.Context, e endpoint, payload []byte) observation {
+			if (e.name == "dpi") != (len(payload) == 65536) {
+				t.Errorf("wrong probe for %s", e.name)
+			}
+			c := counts{total: [4]int{1, 1, 1, 1}}
+			if d.active {
+				c.ok[0] = 1
+				if len(d.configs) == n {
+					c.ok[3] = 1
+				}
+				if len(d.configs) == n+2 {
+					c.ok[1] = 1
+				}
+			}
+			return observation{c, "test"}
+		}}
+		for i := range n {
+			tr.profiles = append(tr.profiles, fmt.Sprint(i))
+		}
+		if err := tr.compare(t.Context(), []endpoint{{name: "http"}}, "", "report", w); err != nil {
+			t.Fatal(err)
+		}
+		w.Flush()
+		k := min(n, 10)
+		if len(d.configs) != n+k || len(p.rows) != k || p.rows[0].name != "0" || p.done != n+k+2 || p.total != p.done || p.baseline.total[0] != 1 || !p.measured {
+			t.Fatal(p, d.configs)
+		}
+		for i, cfg := range d.configs[n:] {
+			if !strings.Contains(cfg, fmt.Sprintf("STRATEGY=\"%d\"\nIPSET_MODE=any", (n-1+i)%n)) {
+				t.Fatal(cfg)
+			}
+		}
+		if !d.active || strings.Count(log.String(), "Strategy ranking:") != 2 || strings.Count(strings.Join(d.calls, ","), "test-restore") != 1 {
+			t.Fatal(log.String(), d.calls)
+		}
+	}
+}
+
+func TestBothCancelDuringDPI(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	d := &fakeController{active: true}
+	tr := trial{mode: bothMode, daemon: d, profiles: []string{"one", "two"}, finalTargets: []endpoint{{}}, notify: func(progress) {}, measure: func(_ context.Context, _ endpoint, payload []byte) observation {
+		if payload != nil {
+			cancel()
+		}
+		return observation{}
+	}}
+	err := tr.compare(ctx, []endpoint{{}}, "", "", bufio.NewWriter(&bytes.Buffer{}))
+	if !errors.Is(err, context.Canceled) || len(d.configs) != 3 || !d.active || d.calls[len(d.calls)-1] != "test-restore" {
+		t.Fatal(err, d.calls)
+	}
+}
+
 func TestRestoreFailure(t *testing.T) {
 	d := &fakeController{active: true, restoreErr: errors.New("restore failed")}
 	tr := trial{daemon: d, notify: func(progress) {}}
@@ -136,6 +242,14 @@ func TestScreens(t *testing.T) {
 	rows := []setting{{values: []string{"general", "general (ALT)"}}, {values: []string{"all"}}, {values: []string{"loaded"}}, {values: []string{"disabled"}}}
 	m := newModel(rows)
 	m.goTo(tests)
+	m.activate("left")
+	if m.testMode != bothMode || !strings.Contains(m.screen().items[0], "→ DPI") {
+		t.Fatal(m.screen().items)
+	}
+	m.activate("right")
+	if m.testMode != httpMode {
+		t.Fatal(m.testMode)
+	}
 	m.Update(tea.MouseClickMsg{X: 25, Y: 7, Button: tea.MouseLeft})
 	if len(m.picks()) != 1 {
 		t.Fatal(m.selected)
@@ -166,5 +280,21 @@ func TestScreens(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestStrategyDetailsScreen(t *testing.T) {
+	m := newModel([]setting{{values: []string{"general"}}, {values: []string{"disabled"}}, {values: []string{"loaded"}}, {values: []string{"disabled"}}})
+	m.goTo(tests)
+	m.stage = finished
+	m.progress.rows = []result{{name: "general", counts: counts{ok: [4]int{2, 1, 1, 1}, total: [4]int{2, 2, 2, 1}}, details: []string{"ServiceA HTTP:OK TLS1.2:OK TLS1.3:FAIL ping:12 ms"}}}
+	m.pos = 0
+	m.activate("enter")
+	if m.detail == nil || !strings.Contains(m.View().Content, "ServiceA") || !strings.Contains(m.View().Content, "4/6") {
+		t.Fatal(m.View().Content)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+	if m.detail != nil {
+		t.Fatal("details screen did not close")
 	}
 }

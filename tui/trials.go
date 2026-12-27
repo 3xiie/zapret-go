@@ -19,7 +19,8 @@ import (
 type result struct {
 	name string
 	counts
-	failed bool
+	failed  bool
+	details []string
 }
 
 func (r result) percent() int { return 100 * r.score() / max(1, r.total[0]+r.total[1]+r.total[2]) }
@@ -51,13 +52,22 @@ type controller interface {
 }
 type localDaemon struct{}
 
+type testMode int
+
+const (
+	httpMode testMode = iota
+	dpiMode
+	bothMode
+)
+
 type trial struct {
-	baseline bool
-	profiles []string
-	dpi      bool
-	daemon   controller
-	notify   func(progress)
-	measure  func(context.Context, endpoint, []byte) observation
+	baseline     bool
+	profiles     []string
+	mode         testMode
+	finalTargets []endpoint
+	daemon       controller
+	notify       func(progress)
+	measure      func(context.Context, endpoint, []byte) observation
 }
 
 func interrupted() bool {
@@ -81,7 +91,7 @@ func recoveryAvailable() bool {
 }
 func (t trial) run(ctx context.Context) error {
 	tools := []string{"curl"}
-	if !t.dpi {
+	if t.mode != dpiMode {
 		tools = append(tools, "ping")
 	}
 	for _, tool := range tools {
@@ -89,9 +99,15 @@ func (t trial) run(ctx context.Context) error {
 			return err
 		}
 	}
-	list, err := targets(ctx, t.dpi)
+	list, err := targets(ctx, t.mode == dpiMode)
 	if err != nil {
 		return err
+	}
+	if t.mode == bothMode {
+		t.finalTargets, err = targets(ctx, true)
+		if err != nil {
+			return err
+		}
 	}
 	if err = os.MkdirAll("test results", 0700); err != nil {
 		return err
@@ -135,22 +151,20 @@ func (t trial) compare(ctx context.Context, list []endpoint, base, path string, 
 	}
 	defer os.RemoveAll(tmp)
 	config := filepath.Join(tmp, "trial.env")
-	var payload []byte
-	mode := "HTTP + ping"
-	if t.dpi {
-		payload = make([]byte, 65536)
-		rand.Read(payload)
-		mode = "DPI · IPSet=any"
-	}
-	fmt.Fprintf(w, tr("%s | %s | targets: %d\n"), time.Now().Format(time.DateTime), mode, len(list))
-	p := progress{total: len(t.profiles) * len(list), path: path}
+	baselineRuns := 0
 	if t.baseline {
-		p.total += len(list)
+		baselineRuns = 1
+	}
+	p := progress{total: (len(t.profiles) + baselineRuns) * len(list), path: path}
+	prefix := ""
+	if t.mode == bothMode {
+		p.total += (min(10, len(t.profiles)) + baselineRuns) * len(t.finalTargets)
+		prefix = "1/2 · HTTP/TLS + ping · "
 	}
 	send := func(phase string) {
 		snapshot := p
 		snapshot.rows = slices.Clone(p.rows)
-		snapshot.phase = phase
+		snapshot.phase = prefix + phase
 		t.notify(snapshot)
 	}
 	d := t.daemon
@@ -182,6 +196,38 @@ func (t trial) compare(ctx context.Context, list []endpoint, base, path string, 
 		}
 		fmt.Fprintln(w, tr("Previous state restored."))
 	}()
+	if err = t.round(ctx, list, base, config, w, &p, send); err != nil || t.mode != bothMode {
+		return err
+	}
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	var finalists []string
+	for _, r := range p.rows {
+		if r.failed || len(finalists) == 10 {
+			break
+		}
+		finalists = append(finalists, r.name)
+	}
+	t.profiles, t.mode = finalists, dpiMode
+	prefix = "2/2 · DPI · "
+	p = progress{path: path, done: p.done, total: p.done + (len(finalists)+baselineRuns)*len(t.finalTargets)}
+	fmt.Fprintln(w)
+	return t.round(ctx, t.finalTargets, base, config, w, &p, send)
+}
+
+func (t trial) round(ctx context.Context, list []endpoint, base, config string, w *bufio.Writer, p *progress, send func(string)) (err error) {
+	d := t.daemon
+	var payload []byte
+	label := "HTTP + ping"
+	if t.mode == dpiMode {
+		payload = make([]byte, 65536)
+		if _, err = rand.Read(payload); err != nil {
+			return err
+		}
+		label = "DPI · IPSet=any"
+	}
+	fmt.Fprintf(w, tr("%s | %s | targets: %d\n"), time.Now().Format(time.DateTime), label, len(list))
 	if t.baseline {
 		send(tr("Stopping zapret for baseline…"))
 		if err = d.run("test-stop"); err != nil {
@@ -194,6 +240,9 @@ func (t trial) compare(ctx context.Context, list []endpoint, base, path string, 
 		for obs := range t.probes(ctx, list, payload) {
 			if ctx.Err() != nil {
 				continue
+			}
+			if d.running() {
+				return errors.New(tr("zapret started during the baseline test"))
 			}
 			p.baseline.add(obs.counts)
 			p.done++
@@ -220,7 +269,7 @@ func (t trial) compare(ctx context.Context, list []endpoint, base, path string, 
 			return errors.New(tr("Invalid profile name"))
 		}
 		cfg := base + "\nSTRATEGY=\"" + name + "\"\n"
-		if t.dpi {
+		if t.mode == dpiMode {
 			cfg += "IPSET_MODE=any\n"
 		}
 		if err = os.WriteFile(config, []byte(cfg), 0600); err != nil {
@@ -248,6 +297,7 @@ func (t trial) compare(ctx context.Context, list []endpoint, base, path string, 
 				continue
 			}
 			r.add(obs.counts)
+			r.details = append(r.details, obs.line)
 			p.done++
 			fmt.Fprintln(w, obs.line)
 			send(fmt.Sprintf("%d/%d · %s", i+1, len(t.profiles), name))

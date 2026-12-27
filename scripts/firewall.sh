@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
-load_config
-fw=$(detect_fwtype)
-if [[ -s $APPLIED_FW ]]; then fw=$(<"$APPLIED_FW"); fi
+fw=""
+if [[ -s $APPLIED_FW ]]; then
+  fw=$(<"$APPLIED_FW")
+elif [[ ${1:-} == clear ]]; then
+  fw=nftables
+else
+  load_config
+  fw=$(detect_fwtype)
+fi
 chain=ZAPRET_LINUX
 ports() {
   local proto=$1 base range
@@ -22,9 +28,12 @@ clear_rules() {
   local tool
   case $fw in
     nftables)
-      # After reboot the state file can outlive the table. Add is idempotent;
-      # both commands commit together, including on nft versions without destroy.
-      nft 'add table inet zapret_linux; delete table inet zapret_linux' ;;
+      command -v nft >/dev/null || return 1
+      if ! nft delete table inet zapret_linux 2>/dev/null; then
+        nft list table inet zapret_linux >/dev/null 2>&1 || return 0
+        return 1
+      fi
+      ;;
     iptables)
       for tool in iptables ip6tables; do
         command -v "$tool" >/dev/null || continue
@@ -43,6 +52,8 @@ clear_rules() {
 apply_rules() {
   local limit='' tool proto p
   local -a count=()
+  load_config
+  fw=$(detect_fwtype)
   if [[ -r /proc/sys/net/netfilter/nf_conntrack_acct && $(</proc/sys/net/netfilter/nf_conntrack_acct) == 1 ]]; then
     limit='ct original packets 1-30'
     count=(-m connbytes --connbytes-dir original --connbytes-mode packets --connbytes 1:30)
@@ -52,6 +63,7 @@ apply_rules() {
   if [[ -s $APPLIED_FW ]]; then clear_rules; fw=$(detect_fwtype); fi
   case $fw in
     nftables)
+      trap 'clear_rules || true' ERR
       nft -f - <<EOF
 table inet zapret_linux {
   set tcp_ports { type inet_service; flags interval; auto-merge; elements = { $(ports tcp) }; }
@@ -65,6 +77,7 @@ table inet zapret_linux {
   }
 }
 EOF
+      trap - ERR
       ;;
     iptables)
       for tool in iptables ip6tables; do
@@ -91,7 +104,15 @@ EOF
 if [[ ${1:-} != status && ${ZAPRET_DAEMON_LOCKED:-0} != 1 ]]; then lock_project; fi
 case ${1:-} in
   apply) need_root; apply_rules ;;
-  clear) need_root; if [[ -s $APPLIED_FW ]]; then clear_rules; fi ;;
+  clear)
+    need_root
+    if [[ -s $APPLIED_FW ]]; then
+      clear_rules
+    else
+      if command -v nft >/dev/null; then fw=nftables; clear_rules; fi
+      if command -v iptables >/dev/null || command -v ip6tables >/dev/null; then fw=iptables; clear_rules; fi
+    fi
+    ;;
   status)
     echo "fwtype: $fw"
     if (( EUID != 0 )); then echo 'Use sudo to inspect rules'; exit 0; fi

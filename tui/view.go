@@ -57,8 +57,11 @@ func clean(text string) string {
 	}, ansi.Strip(text))
 }
 func value(r setting) string { return r.values[r.index] }
-func mode(dpi bool) string {
-	if dpi {
+func mode(m testMode) string {
+	switch m {
+	case bothMode:
+		return tr("Both · HTTP/TLS + ping → DPI (top 10)")
+	case dpiMode:
 		return tr("DPI · TCP 16–20 KB")
 	}
 	return "HTTP · TLS 1.2 / 1.3 · ping"
@@ -66,10 +69,28 @@ func mode(dpi bool) string {
 func (m *model) screen() screen {
 	s := screen{title: tr(sections[m.page]), help: tr("↑↓ select   Enter activate")}
 	w := m.width()
+	if m.detail != nil {
+		s.title = tr("Strategy details: ") + m.detail.name
+		s.help = tr("↑↓ scroll   Esc back")
+		s.intro = []string{
+			fmt.Sprintf(tr("HTTP/TLS: %d/%d · ping: %d/%d"), m.detail.score(), m.detail.total[0]+m.detail.total[1]+m.detail.total[2], m.detail.ok[3], m.detail.total[3]),
+			tr("Service results"),
+		}
+		for _, line := range m.detail.details {
+			s.items = append(s.items, strings.TrimSpace(line))
+		}
+		if len(s.items) == 0 {
+			s.items = []string{tr("No service details")}
+		}
+		return s
+	}
 	if m.document != "" {
 		s.title = m.caption
 		s.items = strings.Split(ansi.Hardwrap(clean(m.document), w-3, true), "\n")
 		s.help = tr("↑↓ scroll   PgUp/PgDn page   Esc back")
+		if len(m.checkedHosts) > 0 {
+			s.help = tr("S save to /etc/hosts (sudo) · Esc back")
+		}
 		return s
 	}
 	switch m.page {
@@ -113,7 +134,9 @@ func (m *model) screen() screen {
 		s.items = append(s.items, fmt.Sprintf("%-18s ‹ %s ›  F2", tr("Language"), tr("EN")), tr("Save settings"))
 		s.help = tr("←→ change   s save")
 	case diagnostics:
-		s.items = []string{tr(checkLabel), tr("System diagnostics"), tr("Update IPSet list"), tr("Download hosts for review")}
+		for _, item := range commands {
+			s.items = append(s.items, tr(item.label))
+		}
 	case history:
 		for _, p := range m.reports {
 			s.items = append(s.items, filepath.Base(p))
@@ -124,7 +147,7 @@ func (m *model) screen() screen {
 	case tests:
 		switch m.stage {
 		case setup:
-			s.items = []string{tr("Mode   ‹ ") + mode(m.dpi) + " ›", aqua.Render(fmt.Sprintf(tr("Run tests · %d of %d"), len(m.picks()), len(m.selected))), tr("Select all / clear selection")}
+			s.items = []string{tr("Mode   ‹ ") + mode(m.testMode) + " ›", aqua.Render(fmt.Sprintf(tr("Run tests · %d of %d"), len(m.picks()), len(m.selected))), tr("Select all / clear selection")}
 			mark := "[ ]"
 			if m.compare {
 				mark = green.Render("[✓]")
@@ -144,8 +167,8 @@ func (m *model) screen() screen {
 			}
 		case confirm:
 			s.title = tr("Confirm test")
-			s.intro = []string{white.Render(mode(m.dpi)), fmt.Sprintf(tr("Strategies: %d · %s"), len(m.picks()), tr(privilegeHint)), amber.Render(tr("Network rules will change temporarily."))}
-			if m.dpi {
+			s.intro = []string{white.Render(mode(m.testMode)), fmt.Sprintf(tr("Strategies: %d · %s"), len(m.picks()), tr(privilegeHint)), amber.Render(tr("Network rules will change temporarily."))}
+			if m.testMode != httpMode {
 				s.intro = append(s.intro, tr("IPSet: any · 64 KiB POST per protocol"))
 			}
 			if m.compare {
@@ -162,6 +185,9 @@ func (m *model) screen() screen {
 				s.help = tr("Esc cancel and restore previous state")
 			} else {
 				s.title = tr("Strategy ranking")
+				if m.testMode == bothMode && m.done == m.total && m.total > 0 {
+					s.title += " · DPI"
+				}
 				best := tr("No successful HTTP checks")
 				if len(m.progress.rows) > 0 && m.done == m.total && m.total > 0 {
 					r := m.progress.rows[0]
@@ -314,7 +340,7 @@ func (m *model) View() tea.View {
 	}
 	if m.stage == running {
 		footer = tr("Esc cancel · wait for recovery")
-	} else if m.dirty {
+	} else if m.dirty && len(m.checkedHosts) == 0 {
 		footer = tr("s save changes   q quit without saving")
 	}
 	lines = append(lines, rule, "  "+fit(note, w-2), "  "+muted.Render(fit(footer, w-2)))

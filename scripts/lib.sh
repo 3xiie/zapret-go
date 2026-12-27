@@ -9,6 +9,7 @@ CONFIG_FILE="${CONFIG_FILE:-$ROOT_DIR/config.env}"
 DEFAULT_CONFIG="$ROOT_DIR/config.default.env"
 STATE_DIR="${STATE_DIR:-$ROOT_DIR/.state}"
 PID_FILE="$STATE_DIR/nfqws2.pid"
+START_FILE="$STATE_DIR/nfqws2.start"
 LOG_FILE="${LOG_FILE:-$STATE_DIR/nfqws2.log}"
 NFQWS2_LOG="$STATE_DIR/nfqws2.out.log"
 RUNTIME_PROFILE="$STATE_DIR/runtime.conf"
@@ -65,6 +66,9 @@ load_config() {
   [[ $STRATEGY != */* ]] || die "Invalid profile" "Неверный профиль"
   for value in "$GAME_FILTER_TCP_RANGE" "$GAME_FILTER_UDP_RANGE"; do
     [[ $value =~ ^[0-9]+(-[0-9]+)?$ ]] || die "Invalid port range" "Неверный диапазон портов"
+    local first=${value%-*} last=${value#*-}
+    [[ $value == *-* ]] || last=$first
+    (( 10#$first >= 1 && 10#$first <= 65535 && 10#$last >= 1 && 10#$last <= 65535 && 10#$first <= 10#$last )) || die "Invalid port range" "Неверный диапазон портов"
   done
 }
 
@@ -224,11 +228,43 @@ is_running() {
   if [[ -f "$PID_FILE" ]]; then
     local pid
     pid="$(cat "$PID_FILE" 2>/dev/null || true)"
-    if [[ $pid =~ ^[1-9][0-9]*$ && -r /proc/$pid/comm && $(<"/proc/$pid/comm") == nfqws2 ]]; then
+    local start expected
+    expected="$(cat "$START_FILE" 2>/dev/null || true)"
+    start="$(awk '{print $22}' "/proc/$pid/stat" 2>/dev/null || true)"
+    if [[ $pid =~ ^[1-9][0-9]*$ && $expected =~ ^[0-9]+$ && $start == "$expected" && -r /proc/$pid/comm && $(<"/proc/$pid/comm") == nfqws2 ]]; then
       return 0
     fi
   fi
   return 1
+}
+
+unverified_process() {
+  [[ -f "$PID_FILE" && ! -f "$START_FILE" ]] || return 1
+  local pid
+  pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+  [[ $pid =~ ^[1-9][0-9]*$ && -r /proc/$pid/comm && $(<"/proc/$pid/comm") == nfqws2 ]]
+}
+
+adopt_legacy_process() {
+  [[ -f "$PID_FILE" && ! -f "$START_FILE" ]] || return 1
+  local pid exe expected start
+  pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+  [[ $pid =~ ^[1-9][0-9]*$ && -r /proc/$pid/comm && $(<"/proc/$pid/comm") == nfqws2 ]] || return 1
+  exe="$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)"
+  [[ -n "$exe" ]] || exe="$(tr '\0' '\n' < "/proc/$pid/cmdline" 2>/dev/null | sed -n '1p')"
+  expected="$(readlink -f "$ROOT_DIR/bin/nfqws2" 2>/dev/null || true)"
+  [[ -n "$expected" && "$exe" == "$expected" ]] || return 1
+  start="$(awk '{print $22}' "/proc/$pid/stat" 2>/dev/null || true)"
+  [[ $start =~ ^[0-9]+$ ]] || return 1
+  printf '%s\n' "$start" > "$START_FILE"
+}
+
+unmatched_process() {
+  [[ -f "$PID_FILE" && -f "$START_FILE" ]] || return 1
+  local pid
+  pid="$(cat "$PID_FILE" 2>/dev/null || true)"
+  [[ $pid =~ ^[1-9][0-9]*$ && -r /proc/$pid/comm && $(<"/proc/$pid/comm") == nfqws2 ]] || return 1
+  ! is_running
 }
 
 current_pid() {

@@ -29,3 +29,13 @@ jobs:
         shell: cmd
         working-directory: tui
         run: ..\zapret.cmd check
+      - name: Verify release setup and relocated launcher
+        shell: powershell
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'Тест установки'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Set-Location -LiteralPath $dir
+          & "$env:GITHUB_WORKSPACE\get-zapret.ps1"
+          Rename-Item -LiteralPath zapret-go -NewName 'Portable app'
+          & '.\Portable app\zapret-go.bat' check
+          if ($LASTEXITCODE -ne 0) { throw 'Portable launcher failed' }
